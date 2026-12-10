@@ -1,0 +1,683 @@
+#include "NovaUI3BackendWin32/D2DRenderBackend.h"
+#include "NovaUI3BackendWin32/VectorIconLibrary.h"
+#include <d2d1effects.h>
+#include <d2d1helper.h>
+#include <shellapi.h>
+#include <lunasvg.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <stack>
+
+namespace novaui3::win32 {
+
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+D2D1_COLOR_F ToD2DColor(Color c, float opacityMul = 1.0f) noexcept {
+    return D2D1::ColorF(
+        static_cast<float>(c.r) / 255.0f,
+        static_cast<float>(c.g) / 255.0f,
+        static_cast<float>(c.b) / 255.0f,
+        std::clamp((static_cast<float>(c.a) / 255.0f) * opacityMul, 0.0f, 1.0f));
+}
+
+D2D1_RECT_F ToD2DRect(Rect r) noexcept {
+    return D2D1::RectF(r.x, r.y, r.x + r.w, r.y + r.h);
+}
+
+std::string ColorToHex(Color c) {
+    char buf[16]{};
+    std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", c.r, c.g, c.b);
+    return std::string(buf);
+}
+
+DWRITE_FONT_WEIGHT ToDWriteWeight(FontWeight w) noexcept {
+    switch (w) {
+    case FontWeight::Medium:   return DWRITE_FONT_WEIGHT_MEDIUM;
+    case FontWeight::SemiBold: return DWRITE_FONT_WEIGHT_SEMI_BOLD;
+    case FontWeight::Bold:     return DWRITE_FONT_WEIGHT_BOLD;
+    default:                   return DWRITE_FONT_WEIGHT_NORMAL;
+    }
+}
+
+DWRITE_TEXT_ALIGNMENT ToDWriteAlign(TextAlign a) noexcept {
+    switch (a) {
+    case TextAlign::Center: return DWRITE_TEXT_ALIGNMENT_CENTER;
+    case TextAlign::Right:  return DWRITE_TEXT_ALIGNMENT_TRAILING;
+    default:                return DWRITE_TEXT_ALIGNMENT_LEADING;
+    }
+}
+
+struct TransformFrame {
+    D2D1_MATRIX_3X2_F prevTransform{};
+    float prevOpacity{1.0f};
+};
+
+} // namespace
+
+D2DRenderBackend::D2DRenderBackend() = default;
+
+D2DRenderBackend::~D2DRenderBackend() {
+    m_iconBitmapCache.clear();
+    m_textFormatCache.clear();
+    m_targetBitmap.Reset();
+    m_dcompVisual.Reset();
+    m_dcompTarget.Reset();
+    m_dcompDevice.Reset();
+    m_swapChain.Reset();
+    m_d2dContext.Reset();
+    m_d2dDevice.Reset();
+    m_d2dFactory.Reset();
+    m_dwriteFactory.Reset();
+    m_wicFactory.Reset();
+    m_dxgiDevice.Reset();
+    m_d3dDevice.Reset();
+    if (m_comInitialized) {
+        CoUninitialize();
+        m_comInitialized = false;
+    }
+}
+
+bool D2DRenderBackend::InitializeCore() {
+    if (m_coreReady) return true;
+
+    const HRESULT comHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (SUCCEEDED(comHr)) {
+        m_comInitialized = true;
+    }
+
+    // 1. Direct3D 11 device (BGRA support required for Direct2D & DirectComposition)
+    const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    const D3D_FEATURE_LEVEL levels[] = {
+        D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0
+    };
+    HRESULT hr = D3D11CreateDevice(
+        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags,
+        levels, static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION,
+        &m_d3dDevice, nullptr, nullptr);
+    if (FAILED(hr)) {
+        hr = D3D11CreateDevice(
+            nullptr, D3D_DRIVER_TYPE_WARP, nullptr, flags,
+            levels, static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION,
+            &m_d3dDevice, nullptr, nullptr);
+        if (FAILED(hr)) return false;
+    }
+
+    if (FAILED(m_d3dDevice.As(&m_dxgiDevice))) return false;
+
+    // 2. Direct2D 1.3 Factory, Device & DeviceContext
+    D2D1_FACTORY_OPTIONS fopts{};
+    if (FAILED(D2D1CreateFactory(
+            D2D1_FACTORY_TYPE_SINGLE_THREADED,
+            __uuidof(ID2D1Factory4),
+            &fopts,
+            reinterpret_cast<void**>(m_d2dFactory.GetAddressOf())))) {
+        return false;
+    }
+
+    if (FAILED(m_d2dFactory->CreateDevice(m_dxgiDevice.Get(), &m_d2dDevice))) return false;
+    if (FAILED(m_d2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &m_d2dContext))) return false;
+
+    // Grayscale AA is optimal for Premultiplied-Alpha glass surfaces (crisp Apple-like stems, zero fringing!)
+    m_d2dContext->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    m_d2dContext->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+    // 3. DirectWrite Factory
+    if (FAILED(DWriteCreateFactory(
+            DWRITE_FACTORY_TYPE_SHARED,
+            __uuidof(IDWriteFactory),
+            reinterpret_cast<IUnknown**>(m_dwriteFactory.GetAddressOf())))) {
+        return false;
+    }
+
+    // 4. WIC Imaging Factory (for PNG capture + native icon loading)
+    if (FAILED(CoCreateInstance(
+            CLSID_WICImagingFactory,
+            nullptr,
+            CLSCTX_INPROC_SERVER,
+            IID_PPV_ARGS(&m_wicFactory)))) {
+        return false;
+    }
+
+    m_coreReady = true;
+    return true;
+}
+
+bool D2DRenderBackend::AttachWindow(HWND hwnd, unsigned int widthPx, unsigned int heightPx) {
+    if (!InitializeCore() || !hwnd) return false;
+    m_hwnd = hwnd;
+    m_widthPx = std::max(1u, widthPx);
+    m_heightPx = std::max(1u, heightPx);
+
+    ComPtr<IDXGIFactory2> dxgiFactory;
+    if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&dxgiFactory)))) return false;
+
+    DXGI_SWAP_CHAIN_DESC1 scDesc{};
+    scDesc.Width = m_widthPx;
+    scDesc.Height = m_heightPx;
+    scDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    scDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    scDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+    scDesc.BufferCount = 2;
+    scDesc.SampleDesc.Count = 1;
+    scDesc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+
+    if (FAILED(dxgiFactory->CreateSwapChainForComposition(
+            m_dxgiDevice.Get(), &scDesc, nullptr, &m_swapChain))) {
+        return false;
+    }
+
+    if (FAILED(DCompositionCreateDevice(m_dxgiDevice.Get(), IID_PPV_ARGS(&m_dcompDevice)))) return false;
+    if (FAILED(m_dcompDevice->CreateTargetForHwnd(hwnd, TRUE, &m_dcompTarget))) return false;
+    if (FAILED(m_dcompDevice->CreateVisual(&m_dcompVisual))) return false;
+    if (FAILED(m_dcompVisual->SetContent(m_swapChain.Get()))) return false;
+    if (FAILED(m_dcompTarget->SetRoot(m_dcompVisual.Get()))) return false;
+    if (FAILED(m_dcompDevice->Commit())) return false;
+
+    return CreateTargetBitmapFromSwapChain();
+}
+
+bool D2DRenderBackend::CreateTargetBitmapFromSwapChain() {
+    if (!m_swapChain || !m_d2dContext) return false;
+    m_d2dContext->SetTarget(nullptr);
+    m_targetBitmap.Reset();
+
+    ComPtr<IDXGISurface> backBuffer;
+    if (FAILED(m_swapChain->GetBuffer(0, IID_PPV_ARGS(&backBuffer)))) return false;
+
+    const D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+
+    return SUCCEEDED(m_d2dContext->CreateBitmapFromDxgiSurface(backBuffer.Get(), &props, &m_targetBitmap));
+}
+
+bool D2DRenderBackend::Resize(unsigned int widthPx, unsigned int heightPx) {
+    widthPx = std::max(1u, widthPx);
+    heightPx = std::max(1u, heightPx);
+    if (widthPx == m_widthPx && heightPx == m_heightPx) return true;
+    m_widthPx = widthPx;
+    m_heightPx = heightPx;
+
+    if (!m_swapChain || !m_d2dContext) return false;
+    m_d2dContext->SetTarget(nullptr);
+    m_targetBitmap.Reset();
+
+    if (FAILED(m_swapChain->ResizeBuffers(0, m_widthPx, m_heightPx, DXGI_FORMAT_UNKNOWN, 0))) {
+        return false;
+    }
+    if (!CreateTargetBitmapFromSwapChain()) return false;
+    if (m_dcompDevice) (void)m_dcompDevice->Commit();
+    return true;
+}
+
+ComPtr<IDWriteTextFormat> D2DRenderBackend::GetOrCreateTextFormat(
+    const std::wstring& family, float size, FontWeight weight, TextAlign align) {
+    const std::string key = WideToUtf8(family) + "|" + std::to_string(static_cast<int>(size * 10.0f))
+        + "|" + std::to_string(static_cast<int>(weight)) + "|" + std::to_string(static_cast<int>(align));
+    if (auto it = m_textFormatCache.find(key); it != m_textFormatCache.end()) {
+        return it->second;
+    }
+
+    ComPtr<IDWriteTextFormat> fmt;
+    const wchar_t* fam = family.empty() ? L"Segoe UI Variable" : family.c_str();
+    if (FAILED(m_dwriteFactory->CreateTextFormat(
+            fam, nullptr, ToDWriteWeight(weight), DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL, std::max(6.0f, size), L"zh-CN", &fmt))) {
+        return nullptr;
+    }
+    fmt->SetTextAlignment(ToDWriteAlign(align));
+    fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+
+    ComPtr<IDWriteInlineObject> ellipsisSign;
+    if (SUCCEEDED(m_dwriteFactory->CreateEllipsisTrimmingSign(fmt.Get(), &ellipsisSign))) {
+        DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        (void)fmt->SetTrimming(&trim, ellipsisSign.Get());
+    }
+
+    m_textFormatCache[key] = fmt;
+    return fmt;
+}
+
+Vec2 D2DRenderBackend::MeasureText(
+    const std::wstring& text,
+    const std::wstring& fontFamily,
+    float fontSize,
+    FontWeight weight,
+    float maxWidth) {
+    if (!m_coreReady && !InitializeCore()) {
+        return Vec2{static_cast<float>(text.size()) * fontSize * 0.6f, fontSize * 1.35f};
+    }
+    auto fmt = GetOrCreateTextFormat(fontFamily, fontSize, weight, TextAlign::Left);
+    if (!fmt) return Vec2{0.0f, fontSize * 1.35f};
+
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(m_dwriteFactory->CreateTextLayout(
+            text.c_str(), static_cast<UINT32>(text.size()),
+            fmt.Get(), std::max(1.0f, maxWidth), 1000.0f, &layout))) {
+        return Vec2{0.0f, fontSize * 1.35f};
+    }
+
+    DWRITE_TEXT_METRICS m{};
+    if (FAILED(layout->GetMetrics(&m))) return Vec2{0.0f, fontSize * 1.35f};
+    return Vec2{std::ceil(m.widthIncludingTrailingWhitespace), std::ceil(std::max(m.height, fontSize * 1.35f))};
+}
+
+ComPtr<ID2D1Bitmap1> D2DRenderBackend::GetOrCreateSvgIcon(
+    ID2D1DeviceContext* dc, const std::string& logicalName, Color tint, int pixelSize) {
+    pixelSize = std::clamp(pixelSize, 12, 128);
+    const std::string hex = ColorToHex(tint);
+    const std::string key = "svg|" + logicalName + "|" + hex + "|" + std::to_string(pixelSize);
+    if (auto it = m_iconBitmapCache.find(key); it != m_iconBitmapCache.end()) {
+        return it->second;
+    }
+
+    const std::string svgData = GetVectorIconSvg(logicalName, hex);
+    auto doc = lunasvg::Document::loadFromData(svgData);
+    if (!doc) return nullptr;
+
+    lunasvg::Bitmap bmp = doc->renderToBitmap(pixelSize, pixelSize, 0x00000000);
+    if (bmp.isNull() || !bmp.data()) return nullptr;
+
+    // LunaSVG Bitmap is premultiplied ARGB32 (BGRA8 on little-endian) -> native D2D format!
+    D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_NONE,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+
+    ComPtr<ID2D1Bitmap1> d2dBmp;
+    if (FAILED(dc->CreateBitmap(
+            D2D1::SizeU(static_cast<UINT32>(bmp.width()), static_cast<UINT32>(bmp.height())),
+            bmp.data(),
+            static_cast<UINT32>(bmp.stride()),
+            &bp,
+            &d2dBmp))) {
+        return nullptr;
+    }
+    m_iconBitmapCache[key] = d2dBmp;
+    return d2dBmp;
+}
+
+ComPtr<ID2D1Bitmap1> D2DRenderBackend::GetOrCreateNativeIcon(
+    ID2D1DeviceContext* dc, const std::wstring& path, int iconIndex, int pixelSize) {
+    if (path.empty() || !m_wicFactory) return nullptr;
+    const std::string key = "native|" + WideToUtf8(path) + "|" + std::to_string(iconIndex) + "|" + std::to_string(pixelSize);
+    if (auto it = m_iconBitmapCache.find(key); it != m_iconBitmapCache.end()) {
+        return it->second;
+    }
+
+    HICON hIcon = nullptr;
+    if (ExtractIconExW(path.c_str(), iconIndex, &hIcon, nullptr, 1) == 0 || !hIcon) {
+        SHFILEINFOW sfi{};
+        if (SHGetFileInfoW(path.c_str(), 0, &sfi, sizeof(sfi), SHGFI_ICON | SHGFI_LARGEICON)) {
+            hIcon = sfi.hIcon;
+        }
+    }
+    if (!hIcon) return nullptr;
+
+    ComPtr<IWICBitmap> wicBmp;
+    const HRESULT hr = m_wicFactory->CreateBitmapFromHICON(hIcon, &wicBmp);
+    DestroyIcon(hIcon);
+    if (FAILED(hr) || !wicBmp) return nullptr;
+
+    ComPtr<IWICFormatConverter> conv;
+    if (FAILED(m_wicFactory->CreateFormatConverter(&conv))) return nullptr;
+    if (FAILED(conv->Initialize(
+            wicBmp.Get(), GUID_WICPixelFormat32bppPBGRA,
+            WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) {
+        return nullptr;
+    }
+
+    ComPtr<ID2D1Bitmap1> d2dBmp;
+    if (FAILED(dc->CreateBitmapFromWicBitmap(conv.Get(), nullptr, &d2dBmp))) {
+        return nullptr;
+    }
+    m_iconBitmapCache[key] = d2dBmp;
+    return d2dBmp;
+}
+
+void D2DRenderBackend::ExecuteCommandList(
+    ID2D1DeviceContext* dc, const RenderCommandList& commands, float dpiScale) {
+    std::stack<TransformFrame> transformStack;
+    float currentOpacity = 1.0f;
+
+    auto drawShadowPass = [&](const Rect& r, float radius, const ShadowSpec& sp) {
+        if (!sp.Active()) return;
+        ComPtr<ID2D1CommandList> silList;
+        if (FAILED(dc->CreateCommandList(&silList))) return;
+
+        ComPtr<ID2D1Image> prevTarget;
+        dc->GetTarget(&prevTarget);
+        dc->SetTarget(silList.Get());
+
+        ComPtr<ID2D1SolidColorBrush> br;
+        if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(sp.color, currentOpacity), &br))) {
+            D2D1_ROUNDED_RECT rr{ToD2DRect(r), radius, radius};
+            dc->FillRoundedRectangle(rr, br.Get());
+        }
+        (void)silList->Close();
+        dc->SetTarget(prevTarget.Get());
+
+        ComPtr<ID2D1Effect> blur;
+        if (SUCCEEDED(dc->CreateEffect(CLSID_D2D1GaussianBlur, &blur))) {
+            blur->SetInput(0, silList.Get());
+            const float sigma = std::max(1.0f, sp.blurRadius * 0.42f);
+            (void)blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
+            (void)blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_SOFT);
+            (void)blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED);
+            dc->DrawImage(blur.Get(), D2D1::Point2F(sp.offsetX, sp.offsetY));
+        }
+    };
+
+    for (const auto& cmd : commands.Commands()) {
+        std::visit([&](const auto& c) {
+            using T = std::decay_t<decltype(c)>;
+
+            if constexpr (std::is_same_v<T, CmdShadow>) {
+                drawShadowPass(c.rect, c.radius, c.ambient);
+                drawShadowPass(c.rect, c.radius, c.contact);
+            } else if constexpr (std::is_same_v<T, CmdBackdropHint>) {
+                // Subtle macOS glass sheen overlay (enhances vibrancy over real DComp & wallpaper capture)
+                D2D1_GRADIENT_STOP stops[2]{};
+                stops[0].position = 0.0f;
+                stops[0].color = c.isDark
+                    ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f * currentOpacity)
+                    : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.30f * currentOpacity);
+                stops[1].position = 1.0f;
+                stops[1].color = c.isDark
+                    ? D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.04f * currentOpacity)
+                    : D2D1::ColorF(0.92f, 0.94f, 0.98f, 0.10f * currentOpacity);
+
+                ComPtr<ID2D1GradientStopCollection> coll;
+                if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 2, &coll))) {
+                    ComPtr<ID2D1LinearGradientBrush> sheen;
+                    if (SUCCEEDED(dc->CreateLinearGradientBrush(
+                            D2D1::LinearGradientBrushProperties(
+                                D2D1::Point2F(c.rect.x, c.rect.y),
+                                D2D1::Point2F(c.rect.x, c.rect.y + c.rect.h)),
+                            coll.Get(), &sheen))) {
+                        dc->FillRoundedRectangle(D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), sheen.Get());
+                    }
+                }
+            } else if constexpr (std::is_same_v<T, CmdRoundedRect>) {
+                const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius);
+
+                if (c.gradient.enabled) {
+                    D2D1_GRADIENT_STOP stops[2]{
+                        {0.0f, ToD2DColor(c.gradient.startColor, currentOpacity)},
+                        {1.0f, ToD2DColor(c.gradient.endColor, currentOpacity)}
+                    };
+                    ComPtr<ID2D1GradientStopCollection> coll;
+                    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 2, &coll))) {
+                        ComPtr<ID2D1LinearGradientBrush> grad;
+                        if (SUCCEEDED(dc->CreateLinearGradientBrush(
+                                D2D1::LinearGradientBrushProperties(
+                                    D2D1::Point2F(c.rect.x, c.rect.y),
+                                    D2D1::Point2F(c.rect.x, c.rect.y + c.rect.h)),
+                                coll.Get(), &grad))) {
+                            dc->FillRoundedRectangle(rr, grad.Get());
+                        }
+                    }
+                } else if (c.fill.a > 0) {
+                    ComPtr<ID2D1SolidColorBrush> br;
+                    if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.fill, currentOpacity), &br))) {
+                        dc->FillRoundedRectangle(rr, br.Get());
+                    }
+                }
+
+                // Directional 1px macOS inner specular rim (top catches light, fades softly downward)
+                if (c.specularRimTop.a > 0 || c.specularRimBottom.a > 0) {
+                    const D2D1_RECT_F inset = D2D1::RectF(
+                        c.rect.x + 0.75f, c.rect.y + 0.75f,
+                        c.rect.x + c.rect.w - 0.75f, c.rect.y + c.rect.h - 0.75f);
+                    const float innerR = std::max(0.0f, c.radius - 0.75f);
+                    D2D1_GRADIENT_STOP stops[3]{
+                        {0.0f,  ToD2DColor(c.specularRimTop, currentOpacity)},
+                        {0.35f, ToD2DColor(Color::Lerp(c.specularRimTop, c.specularRimBottom, 0.75f), currentOpacity)},
+                        {1.0f,  ToD2DColor(c.specularRimBottom, currentOpacity)}
+                    };
+                    ComPtr<ID2D1GradientStopCollection> coll;
+                    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 3, &coll))) {
+                        ComPtr<ID2D1LinearGradientBrush> rimBr;
+                        if (SUCCEEDED(dc->CreateLinearGradientBrush(
+                                D2D1::LinearGradientBrushProperties(
+                                    D2D1::Point2F(inset.left, inset.top),
+                                    D2D1::Point2F(inset.left, inset.bottom)),
+                                coll.Get(), &rimBr))) {
+                            dc->DrawRoundedRectangle(D2D1::RoundedRect(inset, innerR, innerR), rimBr.Get(), 1.0f);
+                        }
+                    }
+                }
+
+                if (c.borderWidth > 0.0f && c.borderColor.a > 0) {
+                    ComPtr<ID2D1SolidColorBrush> br;
+                    if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.borderColor, currentOpacity), &br))) {
+                        const float half = c.borderWidth * 0.5f;
+                        const D2D1_RECT_F brRect = D2D1::RectF(
+                            c.rect.x + half, c.rect.y + half,
+                            c.rect.x + c.rect.w - half, c.rect.y + c.rect.h - half);
+                        dc->DrawRoundedRectangle(
+                            D2D1::RoundedRect(brRect, std::max(0.0f, c.radius - half), std::max(0.0f, c.radius - half)),
+                            br.Get(), c.borderWidth);
+                    }
+                }
+            } else if constexpr (std::is_same_v<T, CmdLine>) {
+                ComPtr<ID2D1SolidColorBrush> br;
+                if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.color, currentOpacity), &br))) {
+                    dc->DrawLine(D2D1::Point2F(c.p0.x, c.p0.y), D2D1::Point2F(c.p1.x, c.p1.y), br.Get(), c.thickness);
+                }
+            } else if constexpr (std::is_same_v<T, CmdText>) {
+                auto fmt = GetOrCreateTextFormat(c.fontFamily, c.fontSize, c.weight, c.align);
+                ComPtr<ID2D1SolidColorBrush> br;
+                if (fmt && SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.color, currentOpacity), &br))) {
+                    dc->DrawTextW(
+                        c.text.c_str(),
+                        static_cast<UINT32>(c.text.size()),
+                        fmt.Get(),
+                        ToD2DRect(c.rect),
+                        br.Get(),
+                        D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+                }
+            } else if constexpr (std::is_same_v<T, CmdIcon>) {
+                const int px = static_cast<int>(std::ceil(std::max(c.rect.w, c.rect.h) * std::max(1.0f, dpiScale)));
+                ComPtr<ID2D1Bitmap1> bmp;
+                if (!c.nativeIconPath.empty()) {
+                    bmp = GetOrCreateNativeIcon(dc, c.nativeIconPath, c.nativeIconIndex, px);
+                }
+                if (!bmp && !c.logicalName.empty()) {
+                    bmp = GetOrCreateSvgIcon(dc, c.logicalName, c.tint, px);
+                }
+                if (bmp) {
+                    const float op = std::clamp(c.opacity * currentOpacity * (static_cast<float>(c.tint.a) / 255.0f), 0.0f, 1.0f);
+                    dc->DrawBitmap(bmp.Get(), ToD2DRect(c.rect), op, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+                }
+            } else if constexpr (std::is_same_v<T, CmdPushClip>) {
+                ComPtr<ID2D1RoundedRectangleGeometry> geom;
+                if (SUCCEEDED(m_d2dFactory->CreateRoundedRectangleGeometry(
+                        D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), &geom))) {
+                    dc->PushLayer(
+                        D2D1::LayerParameters1(
+                            ToD2DRect(c.rect),
+                            geom.Get(),
+                            D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                            D2D1::IdentityMatrix(),
+                            1.0f,
+                            nullptr,
+                            D2D1_LAYER_OPTIONS1_NONE),
+                        nullptr);
+                } else {
+                    dc->PushAxisAlignedClip(ToD2DRect(c.rect), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                }
+            } else if constexpr (std::is_same_v<T, CmdPopClip>) {
+                dc->PopLayer();
+            } else if constexpr (std::is_same_v<T, CmdPushTransform>) {
+                TransformFrame frame;
+                dc->GetTransform(&frame.prevTransform);
+                frame.prevOpacity = currentOpacity;
+                transformStack.push(frame);
+
+                const D2D1_MATRIX_3X2_F scaleM = D2D1::Matrix3x2F::Scale(
+                    c.scale, c.scale, D2D1::Point2F(c.origin.x, c.origin.y));
+                const D2D1_MATRIX_3X2_F transM = D2D1::Matrix3x2F::Translation(c.translateX, c.translateY);
+                dc->SetTransform(scaleM * transM * frame.prevTransform);
+                currentOpacity = std::clamp(currentOpacity * c.opacity, 0.0f, 1.0f);
+            } else if constexpr (std::is_same_v<T, CmdPopTransform>) {
+                if (!transformStack.empty()) {
+                    const auto f = transformStack.top();
+                    transformStack.pop();
+                    dc->SetTransform(f.prevTransform);
+                    currentOpacity = f.prevOpacity;
+                }
+            }
+        }, cmd);
+    }
+}
+
+bool D2DRenderBackend::RenderFrame(
+    const RenderCommandList& commands,
+    float /*viewportWidthDip*/,
+    float /*viewportHeightDip*/,
+    float dpiScale) {
+    if (!m_d2dContext || !m_targetBitmap || !m_swapChain) return false;
+
+    const float dpi = 96.0f * std::max(1.0f, dpiScale);
+    m_d2dContext->SetTarget(m_targetBitmap.Get());
+    m_d2dContext->SetDpi(dpi, dpi);
+    m_d2dContext->BeginDraw();
+    m_d2dContext->SetTransform(D2D1::IdentityMatrix());
+    m_d2dContext->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+
+    ExecuteCommandList(m_d2dContext.Get(), commands, dpiScale);
+
+    const HRESULT endHr = m_d2dContext->EndDraw();
+    if (FAILED(endHr)) return false;
+
+    const HRESULT presentHr = m_swapChain->Present(1, 0);
+    return SUCCEEDED(presentHr);
+}
+
+void D2DRenderBackend::DrawSyntheticWallpaper(ID2D1DeviceContext* dc, float w, float h, bool isDark) {
+    // Rich macOS Sonoma/Sequoia abstract atmospheric wallpaper for visual QA capture
+    D2D1_GRADIENT_STOP stops[3]{};
+    if (isDark) {
+        stops[0] = {0.0f,  D2D1::ColorF(0.05f, 0.09f, 0.18f, 1.0f)};
+        stops[1] = {0.55f, D2D1::ColorF(0.09f, 0.18f, 0.28f, 1.0f)};
+        stops[2] = {1.0f,  D2D1::ColorF(0.18f, 0.11f, 0.24f, 1.0f)};
+    } else {
+        stops[0] = {0.0f,  D2D1::ColorF(0.74f, 0.85f, 0.96f, 1.0f)};
+        stops[1] = {0.55f, D2D1::ColorF(0.86f, 0.89f, 0.96f, 1.0f)};
+        stops[2] = {1.0f,  D2D1::ColorF(0.95f, 0.84f, 0.86f, 1.0f)};
+    }
+    ComPtr<ID2D1GradientStopCollection> coll;
+    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 3, &coll))) {
+        ComPtr<ID2D1LinearGradientBrush> bg;
+        if (SUCCEEDED(dc->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(w, h)),
+                coll.Get(), &bg))) {
+            dc->FillRectangle(D2D1::RectF(0, 0, w, h), bg.Get());
+        }
+    }
+
+    // Soft glowing orb behind glass to verify translucency & depth
+    D2D1_GRADIENT_STOP orbStops[2]{
+        {0.0f, isDark ? D2D1::ColorF(0.18f, 0.56f, 0.96f, 0.42f) : D2D1::ColorF(0.25f, 0.62f, 0.98f, 0.35f)},
+        {1.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f)}
+    };
+    ComPtr<ID2D1GradientStopCollection> ocoll;
+    if (SUCCEEDED(dc->CreateGradientStopCollection(orbStops, 2, &ocoll))) {
+        ComPtr<ID2D1RadialGradientBrush> orb;
+        if (SUCCEEDED(dc->CreateRadialGradientBrush(
+                D2D1::RadialGradientBrushProperties(D2D1::Point2F(w * 0.28f, h * 0.28f), D2D1::Point2F(0, 0), w * 0.52f, h * 0.48f),
+                ocoll.Get(), &orb))) {
+            dc->FillRectangle(D2D1::RectF(0, 0, w, h), orb.Get());
+        }
+    }
+}
+
+bool D2DRenderBackend::CaptureToPng(
+    const RenderCommandList& commands,
+    float viewportWidthDip,
+    float viewportHeightDip,
+    float dpiScale,
+    const std::filesystem::path& outputPath,
+    bool drawSyntheticWallpaperBackdrop,
+    bool isDarkBackdrop) {
+    if (!InitializeCore()) return false;
+
+    const float scale = std::max(1.0f, dpiScale);
+    const UINT32 pxW = std::max(1u, static_cast<UINT32>(std::ceil(viewportWidthDip * scale)));
+    const UINT32 pxH = std::max(1u, static_cast<UINT32>(std::ceil(viewportHeightDip * scale)));
+
+    ComPtr<ID2D1Bitmap1> gpuTarget;
+    D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        96.0f * scale,
+        96.0f * scale);
+    if (FAILED(m_d2dContext->CreateBitmap(D2D1::SizeU(pxW, pxH), nullptr, 0, &bp, &gpuTarget))) {
+        return false;
+    }
+
+    ComPtr<ID2D1Image> prevTarget;
+    m_d2dContext->GetTarget(&prevTarget);
+    m_d2dContext->SetTarget(gpuTarget.Get());
+    m_d2dContext->SetDpi(96.0f * scale, 96.0f * scale);
+
+    m_d2dContext->BeginDraw();
+    m_d2dContext->SetTransform(D2D1::IdentityMatrix());
+    m_d2dContext->Clear(D2D1::ColorF(0, 0, 0, 0));
+
+    if (drawSyntheticWallpaperBackdrop) {
+        DrawSyntheticWallpaper(m_d2dContext.Get(), viewportWidthDip, viewportHeightDip, isDarkBackdrop);
+    }
+
+    ExecuteCommandList(m_d2dContext.Get(), commands, scale);
+    const HRESULT endHr = m_d2dContext->EndDraw();
+    m_d2dContext->SetTarget(prevTarget.Get());
+    if (FAILED(endHr)) return false;
+
+    // Copy GPU target to CPU-readable staging bitmap
+    ComPtr<ID2D1Bitmap1> cpuBmp;
+    D2D1_BITMAP_PROPERTIES1 cpuBp = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    if (FAILED(m_d2dContext->CreateBitmap(D2D1::SizeU(pxW, pxH), nullptr, 0, &cpuBp, &cpuBmp))) {
+        return false;
+    }
+    if (FAILED(cpuBmp->CopyFromBitmap(nullptr, gpuTarget.Get(), nullptr))) return false;
+
+    D2D1_MAPPED_RECT mapped{};
+    if (FAILED(cpuBmp->Map(D2D1_MAP_OPTIONS_READ, &mapped))) return false;
+
+    std::error_code ec;
+    if (outputPath.has_parent_path()) {
+        std::filesystem::create_directories(outputPath.parent_path(), ec);
+    }
+
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapEncoder> encoder;
+    ComPtr<IWICBitmapFrameEncode> frame;
+    bool ok = false;
+    if (SUCCEEDED(m_wicFactory->CreateStream(&stream))
+        && SUCCEEDED(stream->InitializeFromFilename(outputPath.c_str(), GENERIC_WRITE))
+        && SUCCEEDED(m_wicFactory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder))
+        && SUCCEEDED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache))
+        && SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr))
+        && SUCCEEDED(frame->Initialize(nullptr))
+        && SUCCEEDED(frame->SetSize(pxW, pxH))) {
+        WICPixelFormatGUID pf = GUID_WICPixelFormat32bppPBGRA;
+        if (SUCCEEDED(frame->SetPixelFormat(&pf))
+            && SUCCEEDED(frame->WritePixels(pxH, mapped.pitch, mapped.pitch * pxH, mapped.bits))
+            && SUCCEEDED(frame->Commit())
+            && SUCCEEDED(encoder->Commit())) {
+            ok = true;
+        }
+    }
+
+    (void)cpuBmp->Unmap();
+    return ok;
+}
+
+} // namespace novaui3::win32

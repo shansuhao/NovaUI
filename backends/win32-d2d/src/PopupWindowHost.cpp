@@ -1,0 +1,324 @@
+#include "NovaUI3BackendWin32/PopupWindowHost.h"
+#include <windowsx.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+
+namespace novaui3::win32 {
+
+namespace {
+
+constexpr wchar_t kPopupClassName[] = L"NovaUI3_DCompPopupWindow";
+
+void RegisterPopupWindowClass(WNDPROC proc) {
+    static bool registered = false;
+    if (registered) return;
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = kPopupClassName;
+    if (RegisterClassExW(&wc) != 0) {
+        registered = true;
+    }
+}
+
+float QueryDpiScaleForPoint(int x, int y) {
+    HMONITOR mon = MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONEAREST);
+    if (!mon) return 1.0f;
+    using GetDpiForMonitorFn = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
+    HMODULE shcore = GetModuleHandleW(L"shcore.dll");
+    if (!shcore) shcore = LoadLibraryW(L"shcore.dll");
+    if (shcore) {
+        if (auto fn = reinterpret_cast<GetDpiForMonitorFn>(GetProcAddress(shcore, "GetDpiForMonitor"))) {
+            UINT dx = 96, dy = 96;
+            if (SUCCEEDED(fn(mon, 0 /*MDT_EFFECTIVE_DPI*/, &dx, &dy)) && dx >= 96) {
+                return static_cast<float>(dx) / 96.0f;
+            }
+        }
+    }
+    return 1.0f;
+}
+
+} // namespace
+
+PopupWindowHost::~PopupWindowHost() {
+    Close();
+}
+
+void PopupWindowHost::ClampPositionToWorkArea(int& xPx, int& yPx, int wPx, int hPx) const {
+    HMONITOR mon = MonitorFromPoint(POINT{xPx, yPx}, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(mon, &mi)) return;
+
+    const RECT wa = mi.rcWork;
+    if (xPx + wPx > wa.right) xPx = std::max(static_cast<int>(wa.left), static_cast<int>(wa.right) - wPx);
+    if (yPx + hPx > wa.bottom) yPx = std::max(static_cast<int>(wa.top), static_cast<int>(wa.bottom) - hPx);
+    if (xPx < wa.left) xPx = wa.left;
+    if (yPx < wa.top) yPx = wa.top;
+}
+
+bool PopupWindowHost::Create(UIDocument& doc, D2DRenderBackend& backend, const PopupWindowOptions& opts) {
+    m_doc = &doc;
+    m_backend = &backend;
+    m_opts = opts;
+    m_closing = false;
+
+    if (!m_backend->InitializeCore()) return false;
+    RegisterPopupWindowClass(&PopupWindowHost::StaticWndProc);
+
+    m_dpiScale = QueryDpiScaleForPoint(opts.screenX, opts.screenY);
+
+    // Measure desired content size via Yoga first!
+    m_doc->Layout(opts.maxWidthDip, 0.0f, m_backend);
+    const Rect rootRect = m_doc->Root() ? m_doc->Root()->LayoutRect() : Rect{0, 0, 260.0f, 320.0f};
+    m_clientWidthDip = std::clamp(std::ceil(rootRect.w), 180.0f, opts.maxWidthDip);
+    m_clientHeightDip = std::clamp(std::ceil(rootRect.h), 80.0f, opts.maxHeightDip);
+
+    const int wPx = static_cast<int>(std::ceil(m_clientWidthDip * m_dpiScale));
+    const int hPx = static_cast<int>(std::ceil(m_clientHeightDip * m_dpiScale));
+    const int gutterPx = static_cast<int>(std::round(opts.shadowMarginDip * m_dpiScale));
+
+    int posX = opts.screenX - gutterPx;
+    int posY = opts.screenY - gutterPx;
+    ClampPositionToWorkArea(posX, posY, wPx, hPx);
+
+    // WS_EX_NOREDIRECTIONBITMAP enables true GPU DirectComposition premultiplied alpha transparency!
+    const DWORD exStyle = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+    m_hwnd = CreateWindowExW(
+        exStyle,
+        kPopupClassName,
+        opts.title.c_str(),
+        WS_POPUP,
+        posX, posY, wPx, hPx,
+        nullptr, nullptr, GetModuleHandleW(nullptr), this);
+    if (!m_hwnd) return false;
+
+    if (!m_backend->AttachWindow(m_hwnd, static_cast<unsigned int>(wPx), static_cast<unsigned int>(hPx))) {
+        DestroyWindow(m_hwnd);
+        m_hwnd = nullptr;
+        return false;
+    }
+
+    m_doc->Layout(m_clientWidthDip, m_clientHeightDip, m_backend);
+    RenderIfNeeded();
+    return true;
+}
+
+void PopupWindowHost::RecalculateWindowSizeToContent() {
+    if (!m_hwnd || !m_doc || !m_backend) return;
+    m_doc->Layout(m_opts.maxWidthDip, 0.0f, m_backend);
+    const Rect rootRect = m_doc->Root() ? m_doc->Root()->LayoutRect() : Rect{0, 0, 260.0f, 200.0f};
+    const float nextW = std::clamp(std::ceil(rootRect.w), 180.0f, m_opts.maxWidthDip);
+    const float nextH = std::clamp(std::ceil(rootRect.h), 80.0f, m_opts.maxHeightDip);
+
+    if (std::fabs(nextW - m_clientWidthDip) > 1.0f || std::fabs(nextH - m_clientHeightDip) > 1.0f) {
+        m_clientWidthDip = nextW;
+        m_clientHeightDip = nextH;
+        const int wPx = static_cast<int>(std::ceil(m_clientWidthDip * m_dpiScale));
+        const int hPx = static_cast<int>(std::ceil(m_clientHeightDip * m_dpiScale));
+        SetWindowPos(m_hwnd, HWND_TOPMOST, 0, 0, wPx, hPx, SWP_NOMOVE | SWP_NOACTIVATE);
+        (void)m_backend->Resize(static_cast<unsigned int>(wPx), static_cast<unsigned int>(hPx));
+        m_doc->Layout(m_clientWidthDip, m_clientHeightDip, m_backend);
+        m_doc->MarkDirty();
+    }
+}
+
+void PopupWindowHost::ShowAndRunModal() {
+    if (!m_hwnd) return;
+    ShowWindow(m_hwnd, SW_SHOW);
+    SetForegroundWindow(m_hwnd);
+    RenderIfNeeded();
+
+    auto lastTick = std::chrono::steady_clock::now();
+
+    // Strictly event-driven 0fps idle loop:
+    // Blocks in MsgWaitForMultipleObjects(INFINITE) when no animations are running!
+    while (m_hwnd && !m_closing) {
+        const bool animating = m_doc && m_doc->HasActiveAnimations();
+        const DWORD timeoutMs = animating ? 8u : INFINITE;
+
+        (void)MsgWaitForMultipleObjects(0, nullptr, FALSE, timeoutMs, QS_ALLINPUT);
+
+        MSG msg{};
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) {
+                m_closing = true;
+                break;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+
+        if (m_closing || !m_hwnd) break;
+
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::chrono::duration<float>(now - lastTick).count();
+        lastTick = now;
+
+        if (m_doc) {
+            (void)m_doc->Update(std::clamp(dt, 0.0f, 0.05f));
+            RenderIfNeeded();
+        }
+    }
+}
+
+void PopupWindowHost::Close() {
+    m_closing = true;
+    if (m_hwnd) {
+        HWND h = m_hwnd;
+        m_hwnd = nullptr;
+        DestroyWindow(h);
+    }
+}
+
+void PopupWindowHost::RenderIfNeeded() {
+    if (!m_hwnd || !m_doc || !m_backend) return;
+    if (!m_doc->NeedsRedraw()) return;
+
+    m_doc->Layout(m_clientWidthDip, m_clientHeightDip, m_backend);
+    m_doc->Paint(m_cmdList);
+    (void)m_backend->RenderFrame(m_cmdList, m_clientWidthDip, m_clientHeightDip, m_dpiScale);
+    m_doc->ClearDirty();
+}
+
+LRESULT CALLBACK PopupWindowHost::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    PopupWindowHost* self = nullptr;
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        self = static_cast<PopupWindowHost*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        self->m_hwnd = hwnd;
+    } else {
+        self = reinterpret_cast<PopupWindowHost*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    }
+    if (self) {
+        return self->HandleMessage(msg, wParam, lParam);
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
+    const float invScale = 1.0f / std::max(1.0f, m_dpiScale);
+
+    switch (msg) {
+    case WM_MOUSEMOVE: {
+        if (!m_trackingMouse) {
+            TRACKMOUSEEVENT tme{sizeof(TRACKMOUSEEVENT), TME_LEAVE, m_hwnd, 0};
+            TrackMouseEvent(&tme);
+            m_trackingMouse = true;
+        }
+        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
+        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
+        if (m_doc && m_doc->OnMouseMove(x, y)) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE: {
+        m_trackingMouse = false;
+        if (m_doc && m_doc->OnMouseLeaveWindow()) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_LBUTTONDOWN: {
+        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
+        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
+        SetCapture(m_hwnd);
+        if (m_doc && m_doc->OnMouseDown(x, y, false)) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_LBUTTONUP: {
+        if (GetCapture() == m_hwnd) ReleaseCapture();
+        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
+        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
+        if (m_doc && m_doc->OnMouseUp(x, y, false)) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_RBUTTONDOWN: {
+        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
+        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
+        if (m_doc && m_doc->OnMouseDown(x, y, true)) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_KEYDOWN: {
+        const auto vk = static_cast<std::uint32_t>(wParam);
+        if (vk == VK_ESCAPE && m_opts.dismissOnEscape) {
+            if (m_onDismiss) m_onDismiss();
+            Close();
+            return 0;
+        }
+        if (m_onKeyDown && m_onKeyDown(vk)) {
+            RecalculateWindowSizeToContent();
+            RenderIfNeeded();
+            return 0;
+        }
+        if (m_doc && m_doc->OnKeyDown(vk)) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_CHAR: {
+        const auto ch = static_cast<wchar_t>(wParam);
+        if (ch == 27) return 0; // Escape handled in WM_KEYDOWN
+        if (m_onTextChar && m_onTextChar(ch)) {
+            RecalculateWindowSizeToContent();
+            RenderIfNeeded();
+            return 0;
+        }
+        if (m_doc && m_doc->OnTextInput(ch)) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_ACTIVATE: {
+        if (LOWORD(wParam) == WA_INACTIVE && m_opts.dismissOnDeactivate && !m_closing) {
+            if (m_onDismiss) m_onDismiss();
+            Close();
+        }
+        return 0;
+    }
+    case WM_DPICHANGED: {
+        const UINT newDpi = HIWORD(wParam);
+        if (newDpi >= 96) {
+            m_dpiScale = static_cast<float>(newDpi) / 96.0f;
+            const auto* suggested = reinterpret_cast<const RECT*>(lParam);
+            const int wPx = static_cast<int>(std::ceil(m_clientWidthDip * m_dpiScale));
+            const int hPx = static_cast<int>(std::ceil(m_clientHeightDip * m_dpiScale));
+            SetWindowPos(m_hwnd, HWND_TOPMOST, suggested->left, suggested->top, wPx, hPx, SWP_NOACTIVATE);
+            (void)m_backend->Resize(static_cast<unsigned int>(wPx), static_cast<unsigned int>(hPx));
+            if (m_doc) {
+                m_doc->MarkDirty();
+                RenderIfNeeded();
+            }
+        }
+        return 0;
+    }
+    case WM_PAINT: {
+        ValidateRect(m_hwnd, nullptr);
+        if (m_doc) {
+            m_doc->MarkDirty();
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_DESTROY: {
+        m_closing = true;
+        return 0;
+    }
+    default:
+        return DefWindowProcW(m_hwnd, msg, wParam, lParam);
+    }
+}
+
+} // namespace novaui3::win32

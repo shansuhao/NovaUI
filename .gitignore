@@ -1,0 +1,31 @@
+# Build outputs
+build/
+out/
+dist/
+cmake-build-*/
+CMakeUserPresets.json
+
+# IDE & Editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+*.filters
+*.pdb
+*.ilk
+*.obj
+*.o
+*.a
+*.lib
+*.dll
+*.exe
+
+# Temporary captures & logs
+*.log
+scratch/
+captures/
+.DS_Store
+Thumbs.db

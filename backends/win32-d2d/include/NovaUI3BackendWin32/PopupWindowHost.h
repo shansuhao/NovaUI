@@ -8,6 +8,13 @@
 
 namespace novaui3::win32 {
 
+enum class BackdropMode : std::uint8_t {
+    None = 0,     // Pure DirectComposition transparent alpha
+    Acrylic,      // Win11 DWMSBT_TRANSIENTWINDOW (real-time desktop blur)
+    Mica,         // Win11 DWMSBT_MAINWINDOW
+    MicaAlt       // Win11 DWMSBT_TABBEDWINDOW
+};
+
 struct PopupWindowOptions {
     std::wstring title{L"NovaMenu"};
     int screenX{240};
@@ -17,6 +24,9 @@ struct PopupWindowOptions {
     float shadowMarginDip{24.0f}; // Extra transparent gutter for GPU Gaussian drop shadow
     bool dismissOnDeactivate{true};
     bool dismissOnEscape{true};
+    bool acceptFileDrop{true};
+    BackdropMode backdrop{BackdropMode::None};
+    bool darkMode{true};
 };
 
 // ============================================================================
@@ -41,6 +51,8 @@ public:
     void SetOnKeyDown(std::function<bool(std::uint32_t)> fn) { m_onKeyDown = std::move(fn); }
     void SetOnTextChar(std::function<bool(wchar_t)> fn) { m_onTextChar = std::move(fn); }
     void SetOnDismiss(std::function<void()> fn) { m_onDismiss = std::move(fn); }
+    void SetDispatcher(UiDispatcher* dispatcher);
+    void ApplyBackdrop(BackdropMode mode, bool darkMode);
 
     [[nodiscard]] HWND Handle() const noexcept { return m_hwnd; }
     [[nodiscard]] float DpiScale() const noexcept { return m_dpiScale; }
@@ -66,6 +78,7 @@ private:
     std::function<bool(std::uint32_t)> m_onKeyDown;
     std::function<bool(wchar_t)> m_onTextChar;
     std::function<void()> m_onDismiss;
+    UiDispatcher* m_dispatcher{nullptr};
 };
 
 } // namespace novaui3::win32

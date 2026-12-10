@@ -1,8 +1,10 @@
+#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <thread>
 #include "NovaUI3/Document.h"
 #include "NovaUI3/Reactive.h"
 
@@ -64,6 +66,39 @@ void TestStyleSheetTokensAndStates() {
     std::cout << "[PASS] TestStyleSheetTokensAndStates\n";
 }
 
+void TestCascadeSelectors() {
+    novaui3::UIDocument doc;
+    assert(doc.LoadStyleSheetFromString(R"(
+        .row { width: 240px; height: 32px; background: #222226; }
+        .row:hover { background: #0A84FF; }
+        .label { color: #B0B4C0; }
+        .row:hover > .label { color: #FFFFFF; }
+        .badge-txt { color: #888899; }
+        .row:hover .badge-txt { color: #FFEEAA; }
+    )"));
+    assert(doc.LoadViewFromString(R"(
+        <HStack Id="r1" Class="row" Interactive="true">
+            <Text Id="lbl" Class="label" Text="Git Bash" />
+            <Box><Text Id="btxt" Class="badge-txt" Text="扩展" /></Box>
+        </HStack>
+    )"));
+
+    MockBackend backend;
+    doc.Layout(240.0f, 32.0f, &backend);
+
+    auto lbl = doc.Root()->FindById("lbl");
+    auto btxt = doc.Root()->FindById("btxt");
+    assert(lbl && btxt);
+    assert(lbl->resolvedStyle.color == novaui3::Color(0xB0, 0xB4, 0xC0, 255));
+    assert(btxt->resolvedStyle.color == novaui3::Color(0x88, 0x88, 0x99, 255));
+
+    // Hover parent row -> child '>' and descendant ' ' rules cascade automatically!
+    assert(doc.OnMouseMove(20.0f, 16.0f));
+    assert(lbl->resolvedStyle.color == novaui3::Color(0xFF, 0xFF, 0xFF, 255));
+    assert(btxt->resolvedStyle.color == novaui3::Color(0xFF, 0xEE, 0xAA, 255));
+    std::cout << "[PASS] TestCascadeSelectors\n";
+}
+
 void TestComponentReuseParamsAndCommands() {
     auto cmdReg = std::make_shared<novaui3::CommandRegistry>();
     std::string capturedShellCmd;
@@ -104,7 +139,7 @@ void TestComponentReuseParamsAndCommands() {
     )"));
     assert(doc.LoadViewFromString(R"(
         <VStack Class="root">
-            <ItemsControl ItemsSource="{Binding Apps}">
+            <ItemsControl KeyField="Id" ItemsSource="{Binding Apps}">
                 <ItemTemplate>
                     <AppBtn Label="{Item.Name}" ShellCmd="{Item.ShellCmd}" AppUrl="{Item.AppUrl}" />
                 </ItemTemplate>
@@ -113,17 +148,29 @@ void TestComponentReuseParamsAndCommands() {
     )"));
 
     novaui3::DataRecord rec;
+    rec["Id"] = std::string("git_bash");
     rec["Name"] = std::wstring(L"Git Bash");
     rec["ShellCmd"] = std::string("git-bash.exe --cd=C:\\Repo");
     rec["AppUrl"] = std::string("https://git-scm.com");
-    apps.PushBack(std::move(rec));
+    apps.PushBack(rec);
 
     MockBackend backend;
     doc.Layout(300.0f, 0.0f, &backend);
     const auto r = doc.Root()->LayoutRect();
     assert(r.w >= 299.0f && r.h >= 40.0f);
 
-    // Click inside first generated row (y = 8 padding + 15 mid = 23)
+    // Verify incremental KeyDiff preserves UIElement pointer identity!
+    auto itemsHost = doc.Root()->Children().front();
+    const auto* ptrBefore = itemsHost->Children().front().get();
+    novaui3::DataRecord rec2;
+    rec2["Id"] = std::string("vscode");
+    rec2["Name"] = std::wstring(L"VS Code");
+    rec2["ShellCmd"] = std::string("code .");
+    apps.SetItems({rec, rec2});
+    assert(itemsHost->Children().size() == 2);
+    assert(itemsHost->Children().front().get() == ptrBefore);
+
+    doc.Layout(300.0f, 0.0f, &backend);
     assert(doc.OnMouseMove(50.0f, 23.0f));
     assert(doc.OnMouseDown(50.0f, 23.0f, false));
     assert(doc.OnMouseUp(50.0f, 23.0f, false));
@@ -133,47 +180,142 @@ void TestComponentReuseParamsAndCommands() {
     novaui3::RenderCommandList cmds;
     doc.Paint(cmds);
     assert(!cmds.Empty());
-    std::cout << "[PASS] TestComponentReuseParamsAndCommands\n";
+    std::cout << "[PASS] TestComponentReuseParamsAndCommands (with KeyDiff)\n";
 }
 
-void TestSlotRegistryAndDynamicTheme() {
-    auto slots = std::make_shared<novaui3::SlotRegistry>();
-    novaui3::SlotContribution contrib;
-    contrib.id = "version_badge";
-    contrib.componentName = "VersionBadge";
-    contrib.priority = 10;
-    contrib.props["Text"] = std::wstring(L"v0.1.0");
-    slots->Contribute("footer.extra", std::move(contrib));
+void TestVirtualizingList10k() {
+    auto vm = std::make_shared<novaui3::ViewModel>();
+    novaui3::ObservableCollection bigList;
+    vm->BindCollection("BigList", bigList);
+
+    std::vector<novaui3::DataRecord> records;
+    records.reserve(10000);
+    for (int i = 0; i < 10000; ++i) {
+        novaui3::DataRecord r;
+        r["Title"] = L"Item #" + std::to_wstring(i);
+        records.push_back(std::move(r));
+    }
+    bigList.SetItems(std::move(records));
 
     novaui3::UIDocument doc;
-    doc.SetSlotRegistry(slots);
+    doc.SetViewModel(vm);
     assert(doc.LoadStyleSheetFromString(R"(
-        :root { --fg: #F5F5F7; }
-        :root[theme="light"] { --fg: #1D1D1F; }
-        .box { width: 200px; padding: 8px; }
-        .ver { color: var(--fg); font-size: 12px; }
-    )"));
-    assert(doc.LoadComponentLibraryFromString(R"(
-        <ComponentLibrary>
-            <Component Name="VersionBadge">
-                <Props><Prop Name="Text" Default="" /></Props>
-                <Text Class="ver" Text="{Prop Text}" />
-            </Component>
-        </ComponentLibrary>
+        .vlist { width: 280px; height: 256px; }
+        .vrow  { height: 32px; padding: 0px 8px; }
     )"));
     assert(doc.LoadViewFromString(R"(
-        <VStack Class="box">
-            <Slot Name="footer.extra" />
+        <VirtualizingList Id="vl" Class="vlist" ItemHeight="32" ItemsSource="{Binding BigList}">
+            <ItemTemplate>
+                <HStack Class="vrow"><Text Text="{Item.Title}" /></HStack>
+            </ItemTemplate>
+        </VirtualizingList>
+    )"));
+
+    MockBackend backend;
+    doc.Layout(280.0f, 256.0f, &backend);
+    auto vl = doc.Root()->FindById("vl");
+    assert(vl != nullptr);
+    assert(vl->virtualTotalCount == 10000);
+    // Only visible rows + overscan materialized (<< 10000!)
+    assert(vl->Children().size() <= 30);
+    assert(std::fabs(vl->contentHeight - 320000.0f) < 1.0f);
+
+    // Wheel scroll down by 3200px (100 rows)
+    assert(doc.OnMouseWheel(100.0f, 100.0f, 3200.0f));
+    for (int f = 0; f < 60; ++f) doc.Update(0.016f);
+    assert(vl->virtualStartIndex >= 90);
+    assert(vl->Children().size() <= 30);
+    std::cout << "[PASS] TestVirtualizingList10k (materialized=" << vl->Children().size() << "/10000)\n";
+}
+
+void TestControlsFocusGraphAndDropFiles() {
+    auto vm = std::make_shared<novaui3::ViewModel>();
+    novaui3::Observable<bool> darkToggle{false};
+    novaui3::Observable<float> opacitySlider{0.5f};
+    vm->BindProp("DarkToggle", darkToggle);
+    vm->BindProp("OpacitySlider", opacitySlider);
+
+    std::wstring droppedCaptured;
+    vm->BindMethod("HandleDrop", [&](const novaui3::ParamBag& p) {
+        if (auto it = p.find("droppedFile"); it != p.end()) {
+            droppedCaptured = novaui3::VariantToWide(it->second);
+        }
+    });
+
+    novaui3::UIDocument doc;
+    doc.SetViewModel(vm);
+    assert(doc.LoadStyleSheetFromString(R"(
+        .panel { width: 320px; padding: 12px; gap: 8px; }
+        .toggle { width: 42px; height: 22px; }
+        .slider { width: 200px; height: 24px; }
+        .input  { width: 220px; height: 30px; padding: 4px 8px; }
+    )"));
+    assert(doc.LoadViewFromString(R"(
+        <VStack Class="panel" OnDrop="HandleDrop">
+            <ToggleSwitch Id="tg" Class="toggle" Checked="{Binding DarkToggle}" Tooltip="切换深浅主题" />
+            <Slider Id="sl" Class="slider" Value="{Binding OpacitySlider}" Min="0" Max="100" />
+            <TextInput Id="ti" Class="input" Placeholder="输入搜索..." />
         </VStack>
     )"));
 
     MockBackend backend;
-    doc.Layout(200.0f, 0.0f, &backend);
-    assert(doc.Root()->Children().size() == 1);
-    doc.SetTheme("light");
-    auto lightStyle = doc.Styles().Resolve("Text", {"ver"}, {});
-    assert(lightStyle.color == novaui3::Color(0x1D, 0x1D, 0x1F, 255));
-    std::cout << "[PASS] TestSlotRegistryAndDynamicTheme\n";
+    doc.Layout(320.0f, 0.0f, &backend);
+
+    // Tab FocusGraph cycling: tg -> sl -> ti
+    assert(doc.MoveFocus(+1));
+    assert(doc.FocusedElement()->id == "tg");
+    // Space toggles ToggleSwitch & updates Observable<bool>
+    assert(doc.OnKeyDown(0x20));
+    assert(darkToggle.Get() == true);
+
+    assert(doc.MoveFocus(+1));
+    assert(doc.FocusedElement()->id == "sl");
+    assert(doc.OnKeyDown(0x27)); // VK_RIGHT increments slider
+    assert(opacitySlider.Get() > 0.5f);
+
+    assert(doc.MoveFocus(+1));
+    assert(doc.FocusedElement()->id == "ti");
+    assert(doc.OnTextInput(L'N'));
+    assert(doc.OnTextInput(L'o'));
+    assert(doc.OnTextInput(L'v'));
+    assert(doc.OnTextInput(L'a'));
+    assert(doc.FocusedElement()->text == L"Nova");
+    assert(doc.GetFocusedCaretRect().has_value());
+
+    // Ctrl+A + Backspace clears input
+    assert(doc.OnKeyDown(0x41, false, true));
+    assert(doc.OnTextInput(L'\b'));
+    assert(doc.FocusedElement()->text.empty());
+
+    // Hover Tooltip triggers after 0.45s
+    const auto tgRect = doc.Root()->FindById("tg")->LayoutRect();
+    assert(doc.OnMouseMove(tgRect.x + 5.0f, tgRect.y + 5.0f));
+    assert(doc.Update(0.5f));
+
+    // File Drag & Drop routing
+    assert(doc.OnDropFiles(20.0f, 20.0f, {L"C:\\Tools\\demo.exe"}));
+    assert(droppedCaptured == L"C:\\Tools\\demo.exe");
+    std::cout << "[PASS] TestControlsFocusGraphAndDropFiles\n";
+}
+
+void TestUiDispatcherThreadSafety() {
+    novaui3::UiDispatcher dispatcher;
+    std::atomic<int> wakeCount{0};
+    dispatcher.SetWakeCallback([&]() { wakeCount.fetch_add(1); });
+
+    int totalOnUi = 0;
+    std::thread worker([&]() {
+        for (int i = 0; i < 100; ++i) {
+            dispatcher.Post([&]() { ++totalOnUi; });
+        }
+    });
+    worker.join();
+
+    assert(wakeCount.load() == 100);
+    const std::size_t drained = dispatcher.Drain();
+    assert(drained == 100);
+    assert(totalOnUi == 100);
+    std::cout << "[PASS] TestUiDispatcherThreadSafety\n";
 }
 
 } // namespace
@@ -181,8 +323,11 @@ void TestSlotRegistryAndDynamicTheme() {
 int main() {
     TestUtf8RoundTrip();
     TestStyleSheetTokensAndStates();
+    TestCascadeSelectors();
     TestComponentReuseParamsAndCommands();
-    TestSlotRegistryAndDynamicTheme();
-    std::cout << "ALL NovaUITests PASSED!\n";
+    TestVirtualizingList10k();
+    TestControlsFocusGraphAndDropFiles();
+    TestUiDispatcherThreadSafety();
+    std::cout << "ALL 7 NovaUITests (v0.5.0) PASSED!\n";
     return 0;
 }

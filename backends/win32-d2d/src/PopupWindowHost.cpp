@@ -1,14 +1,22 @@
 #include "NovaUI3BackendWin32/PopupWindowHost.h"
+#include <dwmapi.h>
+#include <imm.h>
+#include <shellapi.h>
 #include <windowsx.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <vector>
 
 namespace novaui3::win32 {
 
 namespace {
 
 constexpr wchar_t kPopupClassName[] = L"NovaUI3_DCompPopupWindow";
+constexpr UINT kMsgDispatchWake = WM_APP + 101;
+constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+constexpr DWORD kDwmwaWindowCornerPreference = 33;
+constexpr DWORD kDwmwaSystemBackdropType = 38;
 
 void RegisterPopupWindowClass(WNDPROC proc) {
     static bool registered = false;
@@ -103,9 +111,54 @@ bool PopupWindowHost::Create(UIDocument& doc, D2DRenderBackend& backend, const P
         return false;
     }
 
+    if (opts.acceptFileDrop) {
+        DragAcceptFiles(m_hwnd, TRUE);
+    }
+    if (opts.backdrop != BackdropMode::None) {
+        ApplyBackdrop(opts.backdrop, opts.darkMode);
+    }
+    if (m_dispatcher) {
+        HWND hwndCopy = m_hwnd;
+        m_dispatcher->SetWakeCallback([hwndCopy]() {
+            if (IsWindow(hwndCopy)) {
+                PostMessageW(hwndCopy, kMsgDispatchWake, 0, 0);
+            }
+        });
+    }
+
     m_doc->Layout(m_clientWidthDip, m_clientHeightDip, m_backend);
     RenderIfNeeded();
     return true;
+}
+
+void PopupWindowHost::SetDispatcher(UiDispatcher* dispatcher) {
+    m_dispatcher = dispatcher;
+    if (m_dispatcher && m_hwnd) {
+        HWND hwndCopy = m_hwnd;
+        m_dispatcher->SetWakeCallback([hwndCopy]() {
+            if (IsWindow(hwndCopy)) {
+                PostMessageW(hwndCopy, kMsgDispatchWake, 0, 0);
+            }
+        });
+    }
+}
+
+void PopupWindowHost::ApplyBackdrop(BackdropMode mode, bool darkMode) {
+    if (!m_hwnd) return;
+    const BOOL dark = darkMode ? TRUE : FALSE;
+    (void)DwmSetWindowAttribute(m_hwnd, kDwmwaUseImmersiveDarkMode, &dark, sizeof(dark));
+
+    const DWORD corner = 2; // DWMWCP_ROUND
+    (void)DwmSetWindowAttribute(m_hwnd, kDwmwaWindowCornerPreference, &corner, sizeof(corner));
+
+    DWORD backdropType = 1; // DWMSBT_NONE
+    switch (mode) {
+    case BackdropMode::None:    backdropType = 1; break;
+    case BackdropMode::Mica:    backdropType = 2; break; // DWMSBT_MAINWINDOW
+    case BackdropMode::Acrylic: backdropType = 3; break; // DWMSBT_TRANSIENTWINDOW
+    case BackdropMode::MicaAlt: backdropType = 4; break; // DWMSBT_TABBEDWINDOW
+    }
+    (void)DwmSetWindowAttribute(m_hwnd, kDwmwaSystemBackdropType, &backdropType, sizeof(backdropType));
 }
 
 void PopupWindowHost::RecalculateWindowSizeToContent() {
@@ -251,8 +304,69 @@ LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         return 0;
     }
+    case WM_MOUSEWHEEL: {
+        POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        ScreenToClient(m_hwnd, &pt);
+        const float x = static_cast<float>(pt.x) * invScale;
+        const float y = static_cast<float>(pt.y) * invScale;
+        const short wheelDelta = GET_WHEEL_DELTA_WPARAM(wParam);
+        const float scrollDeltaY = -static_cast<float>(wheelDelta) / 120.0f * 48.0f;
+        if (m_doc && m_doc->OnMouseWheel(x, y, scrollDeltaY)) {
+            RenderIfNeeded();
+        }
+        return 0;
+    }
+    case WM_DROPFILES: {
+        auto hDrop = reinterpret_cast<HDROP>(wParam);
+        POINT pt{};
+        DragQueryPoint(hDrop, &pt);
+        const UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
+        std::vector<std::wstring> paths;
+        paths.reserve(count);
+        for (UINT i = 0; i < count; ++i) {
+            const UINT len = DragQueryFileW(hDrop, i, nullptr, 0);
+            if (len > 0) {
+                std::wstring p(len, L'\0');
+                DragQueryFileW(hDrop, i, p.data(), len + 1);
+                paths.push_back(std::move(p));
+            }
+        }
+        DragFinish(hDrop);
+        if (m_doc && !paths.empty()) {
+            const float x = static_cast<float>(pt.x) * invScale;
+            const float y = static_cast<float>(pt.y) * invScale;
+            if (m_doc->OnDropFiles(x, y, paths)) {
+                RenderIfNeeded();
+            }
+        }
+        return 0;
+    }
+    case WM_IME_STARTCOMPOSITION: {
+        if (m_doc) {
+            if (auto caret = m_doc->GetFocusedCaretRect()) {
+                if (HIMC himc = ImmGetContext(m_hwnd)) {
+                    COMPOSITIONFORM cf{};
+                    cf.dwStyle = CFS_POINT;
+                    cf.ptCurrentPos.x = static_cast<LONG>(caret->x * m_dpiScale);
+                    cf.ptCurrentPos.y = static_cast<LONG>((caret->y + caret->h) * m_dpiScale);
+                    ImmSetCompositionWindow(himc, &cf);
+                    ImmReleaseContext(m_hwnd, himc);
+                }
+            }
+        }
+        return DefWindowProcW(m_hwnd, msg, wParam, lParam);
+    }
+    case kMsgDispatchWake: {
+        if (m_dispatcher && m_dispatcher->Drain() > 0) {
+            RecalculateWindowSizeToContent();
+            RenderIfNeeded();
+        }
+        return 0;
+    }
     case WM_KEYDOWN: {
         const auto vk = static_cast<std::uint32_t>(wParam);
+        const bool shiftDown = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        const bool ctrlDown = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
         if (vk == VK_ESCAPE && m_opts.dismissOnEscape) {
             if (m_onDismiss) m_onDismiss();
             Close();
@@ -263,7 +377,7 @@ LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             RenderIfNeeded();
             return 0;
         }
-        if (m_doc && m_doc->OnKeyDown(vk)) {
+        if (m_doc && m_doc->OnKeyDown(vk, shiftDown, ctrlDown)) {
             RenderIfNeeded();
         }
         return 0;

@@ -469,67 +469,89 @@ bool StyleSheet::ParseIntoInternal(std::string_view nssText) {
             continue;
         }
 
-        // Standard style rule (supports comma-separated selectors)
-        for (const auto& singleSel : SplitTopLevelCommas(selectorStr)) {
-            if (singleSel.empty()) continue;
-            StyleRule rule;
-            std::string s = singleSel;
-
-            // Optional [theme="light"] prefix/suffix
+        auto parseSimpleSelector = [](std::string s) -> SimpleSelector {
+            SimpleSelector sel;
+            s = Trim(s);
             if (const std::size_t lb = s.find("[theme="); lb != std::string::npos) {
                 const std::size_t rb = s.find(']', lb);
                 if (rb != std::string::npos) {
                     std::string inside = s.substr(lb + 7, rb - lb - 7);
                     for (char ch : inside) {
                         if (std::isalnum(static_cast<unsigned char>(ch))) {
-                            rule.themeFilter.push_back(static_cast<char>(std::tolower(ch)));
+                            sel.themeFilter.push_back(static_cast<char>(std::tolower(ch)));
                         }
                     }
                     s.erase(lb, rb - lb + 1);
                     s = Trim(s);
                 }
             }
-
-            // Pseudo-state (:hover, :pressed, :selected, :focused, :disabled)
             if (const std::size_t col = s.find(':'); col != std::string::npos) {
-                rule.pseudo = ParsePseudo(s.substr(col + 1));
+                sel.pseudo = ParsePseudo(s.substr(col + 1));
                 s = Trim(s.substr(0, col));
             }
-
-            // Parse Tag / .class1 / .class2
             if (!s.empty() && s[0] != '.') {
                 const std::size_t dot = s.find('.');
                 if (dot == std::string::npos) {
-                    rule.tag = s;
+                    sel.tag = s;
                     s.clear();
                 } else {
-                    rule.tag = s.substr(0, dot);
+                    sel.tag = s.substr(0, dot);
                     s = s.substr(dot);
                 }
             }
             if (!s.empty() && s[0] == '.') {
                 const std::size_t dot2 = s.find('.', 1);
                 if (dot2 == std::string::npos) {
-                    rule.className = s.substr(1);
+                    sel.className = s.substr(1);
                 } else {
-                    rule.className = s.substr(1, dot2 - 1);
-                    rule.modifierClass = s.substr(dot2 + 1);
+                    sel.className = s.substr(1, dot2 - 1);
+                    sel.modifierClass = s.substr(dot2 + 1);
+                }
+            }
+            return sel;
+        };
+
+        auto selectorSpec = [](const SimpleSelector& sel) -> int {
+            return (sel.tag.empty() ? 0 : 1)
+                + (sel.className.empty() ? 0 : 10)
+                + (sel.modifierClass.empty() ? 0 : 10)
+                + (sel.pseudo == PseudoState::Normal ? 0 : 100)
+                + (sel.themeFilter.empty() ? 0 : 5);
+        };
+
+        // Standard style rule (supports comma-separated selectors, '>' child & space descendant combinators)
+        for (const auto& singleSel : SplitTopLevelCommas(selectorStr)) {
+            if (singleSel.empty()) continue;
+            StyleRule rule;
+            std::string s = Trim(singleSel);
+
+            if (const std::size_t gt = s.rfind('>'); gt != std::string::npos) {
+                rule.ancestor = parseSimpleSelector(s.substr(0, gt));
+                rule.target = parseSimpleSelector(s.substr(gt + 1));
+                rule.directChildOnly = true;
+            } else {
+                // Check for descendant combinator (whitespace outside brackets)
+                int bracketDepth = 0;
+                std::size_t splitPos = std::string::npos;
+                for (std::size_t k = 0; k < s.size(); ++k) {
+                    if (s[k] == '[') ++bracketDepth;
+                    else if (s[k] == ']') bracketDepth = std::max(0, bracketDepth - 1);
+                    else if (bracketDepth == 0 && std::isspace(static_cast<unsigned char>(s[k]))) {
+                        splitPos = k;
+                    }
+                }
+                if (splitPos != std::string::npos) {
+                    rule.ancestor = parseSimpleSelector(s.substr(0, splitPos));
+                    rule.target = parseSimpleSelector(s.substr(splitPos + 1));
+                    rule.directChildOnly = false;
+                } else {
+                    rule.target = parseSimpleSelector(s);
                 }
             }
 
-            rule.specificity = (rule.tag.empty() ? 0 : 1)
-                + (rule.className.empty() ? 0 : 10)
-                + (rule.modifierClass.empty() ? 0 : 10)
-                + (rule.pseudo == PseudoState::Normal ? 0 : 100)
-                + (rule.themeFilter.empty() ? 0 : 5);
+            rule.specificity = selectorSpec(rule.target)
+                + (rule.ancestor ? (selectorSpec(*rule.ancestor) + (rule.directChildOnly ? 2 : 1)) : 0);
 
-            // Store raw declarations? Resolve tokens lazily at Resolve() time?
-            // Even cleaner: keep raw declarations or parse immediately with current theme,
-            // Wait — we want live Dark/Light switching! So let's parse using current tokens,
-            // AND store rules cleanly? Better yet, ParseDeclaration resolves via m_theme at Resolve time
-            // ONLY if we keep raw strings or re-parse on SetTheme!
-            // Actually, let's store raw NSS text or parse now — wait: storing m_rawSources lets SetTheme()
-            // re-resolve every token in 0.1ms! Let's parse declarations now AND allow SetTheme re-parse if needed.
             std::stringstream ss(declBlock);
             std::string item;
             while (std::getline(ss, item, ';')) {
@@ -597,22 +619,45 @@ ComputedStyle StyleSheet::Resolve(
     const std::string& tag,
     const std::vector<std::string>& classes,
     const std::vector<PseudoState>& activeStates,
-    const StyleProps* inlineOverride) const {
-    auto hasClass = [&](const std::string& c) -> bool {
-        return std::find(classes.begin(), classes.end(), c) != classes.end();
-    };
-    auto hasState = [&](PseudoState ps) -> bool {
-        if (ps == PseudoState::Normal) return true;
-        return std::find(activeStates.begin(), activeStates.end(), ps) != activeStates.end();
+    const StyleProps* inlineOverride,
+    const std::vector<AncestorSnapshot>* ancestors) const {
+    auto matchesSimple = [&](const SimpleSelector& sel,
+                             const std::string& elTag,
+                             const std::vector<std::string>& elClasses,
+                             const std::vector<PseudoState>& elStates) -> bool {
+        if (!sel.themeFilter.empty() && sel.themeFilter != m_theme) return false;
+        if (!sel.tag.empty() && sel.tag != elTag) return false;
+        if (!sel.className.empty() &&
+            std::find(elClasses.begin(), elClasses.end(), sel.className) == elClasses.end()) {
+            return false;
+        }
+        if (!sel.modifierClass.empty() &&
+            std::find(elClasses.begin(), elClasses.end(), sel.modifierClass) == elClasses.end()) {
+            return false;
+        }
+        if (sel.pseudo != PseudoState::Normal &&
+            std::find(elStates.begin(), elStates.end(), sel.pseudo) == elStates.end()) {
+            return false;
+        }
+        return true;
     };
 
     std::vector<const StyleRule*> matched;
     for (const auto& rule : m_rules) {
-        if (!rule.themeFilter.empty() && rule.themeFilter != m_theme) continue;
-        if (!rule.tag.empty() && rule.tag != tag) continue;
-        if (!rule.className.empty() && !hasClass(rule.className)) continue;
-        if (!rule.modifierClass.empty() && !hasClass(rule.modifierClass)) continue;
-        if (!hasState(rule.pseudo)) continue;
+        if (!matchesSimple(rule.target, tag, classes, activeStates)) continue;
+        if (rule.ancestor) {
+            if (!ancestors || ancestors->empty()) continue;
+            bool ancMatched = false;
+            const std::size_t limit = rule.directChildOnly ? 1 : ancestors->size();
+            for (std::size_t i = 0; i < limit; ++i) {
+                const auto& a = (*ancestors)[i];
+                if (a.classes && matchesSimple(*rule.ancestor, a.tag, *a.classes, a.states)) {
+                    ancMatched = true;
+                    break;
+                }
+            }
+            if (!ancMatched) continue;
+        }
         matched.push_back(&rule);
     }
 

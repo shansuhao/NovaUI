@@ -23,7 +23,11 @@ enum class ElementType : std::uint8_t {
     Icon,
     Button,
     TextInput,
+    ToggleSwitch,
+    Slider,
     Divider,
+    ScrollView,
+    VirtualizingList,
     ItemsControl,
     Slot
 };
@@ -75,6 +79,27 @@ public:
     bool selected{false};
     bool focused{false};
 
+    // Control & Scroll/Virtualization state (v0.2 - v0.4)
+    std::string keyValue;               // KeyField value for ItemsControl incremental diff
+    bool checked{false};                // ToggleSwitch state
+    float toggleAnim{0.0f};             // 0.0 (off) .. 1.0 (on) spring-interpolated
+    float sliderValue{0.5f};            // Slider current value
+    float sliderMin{0.0f};
+    float sliderMax{1.0f};
+    std::size_t caretPos{0};            // TextInput caret index
+    std::size_t selectionAnchor{0};     // TextInput selection anchor
+    float caretBlinkTimer{0.0f};
+    float scrollOffsetY{0.0f};          // ScrollView / VirtualizingList current scroll Y
+    float targetScrollOffsetY{0.0f};    // Smooth scroll target Y
+    float contentHeight{0.0f};          // Full scrollable content height
+    float scrollbarOpacity{0.0f};       // Overlay scrollbar fade (0..1)
+    float scrollbarIdleTimer{0.0f};
+    float virtualItemHeight{32.0f};     // VirtualizingList fixed row height
+    std::size_t virtualTotalCount{0};
+    std::size_t virtualStartIndex{0};
+    std::size_t virtualEndIndex{0};
+    std::function<void(std::size_t, std::size_t)> onVirtualRangeChanged;
+
     // Declarative events
     EventBinding onClick;
     EventBinding onRightClick;
@@ -82,12 +107,19 @@ public:
     EventBinding onMouseLeave;
     EventBinding onMouseRelease;
     EventBinding onSubmit;
+    EventBinding onChange;              // ToggleSwitch / Slider / TextInput value changed
+    EventBinding onDrop;                // File/path drag-and-drop (WM_DROPFILES)
 
     // Tree structure
     void AddChild(std::shared_ptr<UIElement> child);
     void ClearChildren();
     [[nodiscard]] const std::vector<std::shared_ptr<UIElement>>& Children() const noexcept { return m_children; }
     [[nodiscard]] UIElement* Parent() const noexcept { return m_parent; }
+
+    // Scroll helpers
+    [[nodiscard]] float MaxScrollY() const noexcept;
+    bool ScrollBy(float deltaY);
+    [[nodiscard]] std::shared_ptr<UIElement> HitTestScrollContainer(float x, float y);
 
     // Reactive subscriptions tied to element lifetime
     void AddSubscription(Subscription sub) { m_subs.Add(std::move(sub)); }

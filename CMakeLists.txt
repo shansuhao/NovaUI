@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NovaUI VERSION 0.1.0 LANGUAGES CXX)
+project(NovaUI VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -106,6 +106,7 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
         backends/win32-d2d/src/VectorIconLibrary.cpp
         backends/win32-d2d/src/D2DRenderBackend.cpp
         backends/win32-d2d/src/PopupWindowHost.cpp
+        backends/win32-d2d/src/HotReloadWatcher.cpp
     )
     add_library(NovaUI::Win32D2D ALIAS NovaUIWin32D2D)
     add_library(NovaUI3BackendWin32 ALIAS NovaUIWin32D2D)
@@ -124,6 +125,8 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
         dxgi
         windowscodecs
         dxguid
+        dwmapi
+        imm32
         shell32
         user32
         ole32
@@ -166,5 +169,17 @@ if(NOVAUI_BUILD_EXAMPLES AND NOVAUI_BUILD_WIN32_D2D AND WIN32)
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/macos_menu_demo/assets"
             "$<TARGET_FILE_DIR:macos_menu_demo>/assets"
         COMMENT "Copying macos_menu_demo declarative assets (.nxml / .nss)"
+    )
+
+    add_executable(studio_showcase_demo examples/studio_showcase_demo/main.cpp)
+    target_link_libraries(studio_showcase_demo PRIVATE NovaUI::Win32D2D NovaUI::Core)
+    if(MSVC)
+        target_compile_options(studio_showcase_demo PRIVATE /utf-8 /W4)
+    endif()
+    add_custom_command(TARGET studio_showcase_demo POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/studio_showcase_demo/assets"
+            "$<TARGET_FILE_DIR:studio_showcase_demo>/studio_assets"
+        COMMENT "Copying studio_showcase_demo declarative assets (.nxml / .nss)"
     )
 endif()

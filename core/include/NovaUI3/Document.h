@@ -60,9 +60,15 @@ public:
     bool OnMouseMove(float x, float y);
     bool OnMouseDown(float x, float y, bool rightButton);
     bool OnMouseUp(float x, float y, bool rightButton);
+    bool OnMouseWheel(float x, float y, float deltaY);
     bool OnMouseLeaveWindow();
     bool OnTextInput(wchar_t ch);
-    bool OnKeyDown(std::uint32_t vkCode);
+    bool OnKeyDown(std::uint32_t vkCode, bool shiftDown = false, bool ctrlDown = false);
+    bool OnDropFiles(float x, float y, const std::vector<std::wstring>& paths);
+
+    // FocusGraph navigation (Tab / Shift+Tab / Gamepad)
+    bool MoveFocus(int delta);
+    [[nodiscard]] std::optional<Rect> GetFocusedCaretRect() const;
 
     [[nodiscard]] std::shared_ptr<UIElement> Root() const noexcept { return m_root; }
     [[nodiscard]] StyleSheet& Styles() noexcept { return m_styleSheet; }
@@ -85,8 +91,16 @@ private:
     void PopulateItemsControl(
         const std::shared_ptr<UIElement>& host,
         const std::string& collectionKey,
+        const std::string& itemTemplateXml,
+        const std::string& keyField);
+    void PopulateVirtualizingList(
+        const std::shared_ptr<UIElement>& host,
+        const std::string& collectionKey,
         const std::string& itemTemplateXml);
     void PopulateSlot(const std::shared_ptr<UIElement>& host, const std::string& slotName);
+    void CollectFocusableElements(const std::shared_ptr<UIElement>& node, std::vector<std::shared_ptr<UIElement>>& out) const;
+    void UpdateSliderFromX(const std::shared_ptr<UIElement>& slider, float x);
+    void PaintTooltipOverlay(RenderCommandList& out) const;
 
     std::string EvaluateExprString(std::string_view raw, const BuildContext& ctx) const;
     void ParseEventBinding(std::string_view raw, EventBinding& out) const;
@@ -106,6 +120,10 @@ private:
     std::weak_ptr<UIElement> m_hovered;
     std::weak_ptr<UIElement> m_pressed;
     std::weak_ptr<UIElement> m_focused;
+    std::weak_ptr<UIElement> m_draggingSlider;
+    float m_hoverTimeSec{0.0f};
+    bool m_tooltipVisible{false};
+    Vec2 m_lastMousePos{0.0f, 0.0f};
 
     bool m_dirty{true};
     bool m_layoutDirty{true};

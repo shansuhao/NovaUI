@@ -1,0 +1,69 @@
+<VStack Class="canvas-gutter">
+    <VStack Id="studio_card" Class="studio-card" OnDrop="OnFilesDropped">
+        <HStack Class="header-row">
+            <Text Class="title-text" Text="NovaUI Studio" />
+            <HStack Class="version-pill">
+                <Text Class="version-pill-text" Text="v0.5.0" />
+            </HStack>
+        </HStack>
+        <Text Class="subtitle-text" Text="声明式控件 · 父子级联样式 · 10,000 行虚拟化列表 · 热重载" />
+
+        <VStack Class="section-card">
+            <Text Class="section-label" Text="外观与交互控件" />
+            <HStack Class="control-row">
+                <Text Class="control-name" Text="浅色玻璃主题 (Light Mode)" />
+                <ToggleSwitch Id="theme_toggle" Class="toggle-ctrl"
+                              Checked="{Binding IsLightTheme}"
+                              OnChange="OnThemeToggled"
+                              Tooltip="点击或按 Space 实时切换 Dark/Light 主题" />
+            </HStack>
+            <HStack Class="control-row">
+                <Text Class="control-name" Text="系统背板模糊 (Win11 Acrylic)" />
+                <ToggleSwitch Id="backdrop_toggle" Class="toggle-ctrl"
+                              Checked="{Binding EnableBackdrop}"
+                              OnChange="OnBackdropToggled"
+                              Tooltip="启用 DWMWA_SYSTEMBACKDROP_TYPE 实时模糊" />
+            </HStack>
+            <HStack Class="control-row">
+                <Text Class="control-name" Text="玻璃透明度" />
+                <Slider Id="opacity_slider" Class="slider-ctrl"
+                        Value="{Binding GlassOpacity}" Min="20" Max="100"
+                        OnChange="OnOpacityChanged"
+                        Tooltip="拖拽或按 ← → 调节透明度" />
+                <Text Class="control-val" Text="{Binding OpacityLabel}" />
+            </HStack>
+            <TextInput Id="search_box" Class="search-input"
+                       Placeholder="输入关键词筛选 10,000 条命令（支持中文 IME）..."
+                       OnChange="OnSearchChanged" />
+        </VStack>
+
+        <VStack Class="section-card">
+            <HStack Class="header-row">
+                <Text Class="section-label" Text="虚拟化命令列表（VirtualizingList · 10,000 项）" />
+                <Text Class="footer-text" Text="{Binding ListStats}" />
+            </HStack>
+            <VirtualizingList Id="cmd_list" Class="vlist-box" ItemHeight="32" ItemsSource="{Binding VirtualItems}">
+                <ItemTemplate>
+                    <HStack Class="{Item.RowClass}" Interactive="true" Selected="{Item.Selected}"
+                            OnClick="{Command item.run}" Tooltip="点击执行此虚拟化列表项">
+                        <Text Class="row-title" Text="{Item.Title}" />
+                        <HStack Class="row-badge">
+                            <Text Class="row-badge-text" Text="{Item.Tag}" />
+                        </HStack>
+                    </HStack>
+                </ItemTemplate>
+            </VirtualizingList>
+        </VStack>
+
+        <HStack Class="drop-zone">
+            <Text Class="drop-text" Text="{Binding DropStatus}" />
+            <Text Class="footer-text" Text="WM_DROPFILES" />
+        </HStack>
+
+        <Divider Class="divider-line" />
+        <HStack Class="footer-row">
+            <Text Class="footer-text" Text="Tab 焦点导航 · 滚轮平滑滚动 · HotReload 已就绪" />
+            <Text Class="footer-text" Text="Esc 关闭" />
+        </HStack>
+    </VStack>
+</VStack>

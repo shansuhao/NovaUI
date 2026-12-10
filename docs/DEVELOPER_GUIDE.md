@@ -342,7 +342,7 @@ public:
 
 | 版本里程碑 | 阶段定位 | 核心补强项 | 对应解锁场景 |
 | :--- | :--- | :--- | :--- |
-| **v0.1（当前已完成）** | **MVP 内核与桌面验证** | `.nxml` + `.nss` + `pugixml` + `Yoga` + `LunaSVG` + `Win32 D2D/DComp` + `CommandRegistry`/`SlotRegistry`/`ParamBag` + 无头 CTest + `NovaMenu` | 顶层弹窗、分组右键菜单、独立 `NovaUI` 私有仓库发布 |
-| **v0.5（基础框架完成）** | **基础框架搭建完成** | ① 父→子级联选择器（`.row:hover > .label`）；② `ScrollView` + `VirtualizingList` 虚拟化 + `<ItemsControl>` 增量 Diff；③ 完整基础控件库（`ToggleSwitch` / `Slider` / `TextInput` 光标选区+IME 中文输入法 / `Popover` / `Tooltip`）；④ Win11 真系统背板实时模糊（Acrylic/Mica）；⑤ 键盘/手柄焦点导航（`FocusGraph`）与文件拖拽（`OnDrop`）；⑥ 线程安全 `UiDispatcher` 与 `.nxml`/`.nss` 热重载 | 解锁 `NovaDock`、`NovaBar`、`NovaSettings`、`NovaFiles` 全量迁移 |
+| **v0.1（已完成）** | **MVP 内核与桌面验证** | `.nxml` + `.nss` + `pugixml` + `Yoga` + `LunaSVG` + `Win32 D2D/DComp` + `CommandRegistry`/`SlotRegistry`/`ParamBag` + 无头 CTest + `NovaMenu` | 顶层弹窗、分组右键菜单、独立 `NovaUI` 私有仓库发布 |
+| **v0.5（当前已完成）** | **基础框架搭建完成** | ① 父→子/后代级联选择器（`.row:hover > .label`）；② `ScrollView` + `VirtualizingList` 10k 虚拟化 + `<ItemsControl KeyField>` 增量 Diff；③ 完整基础控件库（`ToggleSwitch` / `Slider` / `TextInput` 光标选区+IME 中文输入法 / `Tooltip`）；④ Win11 真系统背板实时模糊（Acrylic/Mica）；⑤ 键盘/手柄焦点导航（`FocusGraph`）与文件拖拽（`OnDrop`）；⑥ 线程安全 `UiDispatcher` 与 `.nxml`/`.nss` 热重载（`HotReloadWatcher`） | 解锁 `NovaDock`、`NovaBar`、`NovaSettings`、`NovaFiles` 全量迁移 |
 | **v0.9（开源开发者就绪）** | **支持开源开发者开发** | ① 标准化 CMake `install`/`find_package(NovaUI)` 与 `FetchContent`/`vcpkg` 集成；② `NovaUI::D3D12` 游戏引擎后端（HLSL Instanced SDF + DirectWrite 字形图集 + `NineSlice`）；③ 阴影缓存与脏区域重绘优化；④ 完整中英文 API 文档、Contribution Guide 与 CI | 解锁 `D3D12Learn` / `nature-force-rpg` 游戏 HUD 与外部开源开发者接入 |
 | **v1.0（正式发布）** | **发布使用与 Example 生态** | 稳定 ABI / 声明式语法契约冻结，引入完整 `examples/` 套件（桌面 Dock、灵动岛胶囊、设置面板、文件浏览器、游戏 HUD） | 面向生产与开源社区正式发布 |

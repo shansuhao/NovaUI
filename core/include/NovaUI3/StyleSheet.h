@@ -151,12 +151,29 @@ struct ComputedStyle {
     std::vector<TransitionSpec> transitions;
 };
 
-struct StyleRule {
-    std::string tag;       // Optional element tag (e.g. "Button", "Text")
-    std::string className; // Optional CSS class (e.g. "menu-row")
+struct SimpleSelector {
+    std::string tag;           // Optional element tag (e.g. "Button", "Text")
+    std::string className;     // Optional CSS class (e.g. "menu-row")
     std::string modifierClass; // Optional 2nd class (e.g. ".menu-row.destructive")
     PseudoState pseudo{PseudoState::Normal};
-    std::string themeFilter; // Optional "dark" / "light"
+    std::string themeFilter;   // Optional "dark" / "light"
+
+    [[nodiscard]] bool Empty() const noexcept {
+        return tag.empty() && className.empty() && modifierClass.empty()
+            && pseudo == PseudoState::Normal && themeFilter.empty();
+    }
+};
+
+struct AncestorSnapshot {
+    std::string tag;
+    const std::vector<std::string>* classes{nullptr};
+    std::vector<PseudoState> states;
+};
+
+struct StyleRule {
+    SimpleSelector target;
+    std::optional<SimpleSelector> ancestor; // Optional parent/ancestor selector (.row:hover > .label)
+    bool directChildOnly{false};            // true for '>', false for descendant space
     StyleProps props;
     int specificity{0};
 };
@@ -170,12 +187,14 @@ public:
     void SetTheme(std::string themeName); // "dark" or "light"
     [[nodiscard]] const std::string& Theme() const noexcept { return m_theme; }
 
-    // Resolve final ComputedStyle for an element given its tag, classes, active pseudo-states & inline overrides
+    // Resolve final ComputedStyle for an element given its tag, classes, active pseudo-states,
+    // optional ancestor chain (nearest parent first), & inline overrides
     [[nodiscard]] ComputedStyle Resolve(
         const std::string& tag,
         const std::vector<std::string>& classes,
         const std::vector<PseudoState>& activeStates,
-        const StyleProps* inlineOverride = nullptr) const;
+        const StyleProps* inlineOverride = nullptr,
+        const std::vector<AncestorSnapshot>* ancestors = nullptr) const;
 
     [[nodiscard]] const KeyframeAnimation* FindKeyframe(const std::string& name) const;
     [[nodiscard]] std::optional<Color> ParseColorValue(std::string_view raw) const;

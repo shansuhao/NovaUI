@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <queue>
 #include <string>
 #include <typeindex>
 #include <unordered_map>
@@ -330,6 +332,55 @@ private:
     std::unordered_map<std::string, ObservableCollection*> m_collections;
     CommandRegistry m_localCommands;
     std::unordered_map<std::string, std::function<void(const ParamBag&)>> m_methods;
+};
+
+// ============================================================================
+// 6. Thread-Safe UiDispatcher (Worker Thread -> UI Thread Safe Marshaller)
+// ============================================================================
+class UiDispatcher {
+public:
+    void SetWakeCallback(std::function<void()> wakeFn) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_wakeFn = std::move(wakeFn);
+    }
+
+    void Post(std::function<void()> task) {
+        if (!task) return;
+        std::function<void()> wakeCopy;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_queue.push(std::move(task));
+            wakeCopy = m_wakeFn;
+        }
+        if (wakeCopy) wakeCopy();
+    }
+
+    // Drains all pending tasks on the UI thread; returns number of tasks executed
+    std::size_t Drain() {
+        std::queue<std::function<void()>> local;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            std::swap(local, m_queue);
+        }
+        std::size_t count = 0;
+        while (!local.empty()) {
+            auto fn = std::move(local.front());
+            local.pop();
+            if (fn) fn();
+            ++count;
+        }
+        return count;
+    }
+
+    [[nodiscard]] bool HasPending() const {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return !m_queue.empty();
+    }
+
+private:
+    mutable std::mutex m_mutex;
+    std::queue<std::function<void()>> m_queue;
+    std::function<void()> m_wakeFn;
 };
 
 } // namespace novaui3

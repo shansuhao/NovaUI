@@ -1,12 +1,21 @@
 #include <atomic>
-#include <cassert>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <thread>
 #include "NovaUI3/Document.h"
 #include "NovaUI3/Reactive.h"
+
+#undef assert
+#define assert(expr)                                                               \
+    do {                                                                           \
+        if (!(expr)) {                                                             \
+            std::cerr << "[FAIL] " << __FILE__ << ":" << __LINE__ << " -> " #expr "\n"; \
+            std::exit(1);                                                          \
+        }                                                                          \
+    } while (0)
 
 namespace {
 

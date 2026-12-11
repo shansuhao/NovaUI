@@ -61,7 +61,35 @@ private:
 };
 
 // ============================================================================
-// 2. Observable<T> & ObservableCollection<T>
+// 1.5 Thread-Local Dependency Tracker (Powers Computed<T> auto-tracking)
+// ============================================================================
+class DependencyTracker {
+public:
+    using RegistrarFn = std::function<void(std::function<Subscription(std::function<void()>)>)>;
+
+    class Scope {
+    public:
+        explicit Scope(RegistrarFn fn) : m_prev(Current()) { Current() = std::move(fn); }
+        ~Scope() { Current() = std::move(m_prev); }
+        Scope(const Scope&) = delete;
+        Scope& operator=(const Scope&) = delete;
+    private:
+        RegistrarFn m_prev;
+    };
+
+    static void Record(std::function<Subscription(std::function<void()>)> subscribeVoid) {
+        if (auto& fn = Current()) fn(std::move(subscribeVoid));
+    }
+
+private:
+    static RegistrarFn& Current() noexcept {
+        static thread_local RegistrarFn s_current;
+        return s_current;
+    }
+};
+
+// ============================================================================
+// 2. Observable<T>, Computed<T>, ObservableList<T> & ObservableCollection
 // ============================================================================
 template <typename T>
 class Observable {
@@ -71,7 +99,24 @@ public:
     Observable() : m_state(std::make_shared<State>()) {}
     explicit Observable(T initial) : m_state(std::make_shared<State>(std::move(initial))) {}
 
-    [[nodiscard]] const T& Get() const noexcept { return m_state->value; }
+    [[nodiscard]] const T& Get() const {
+        std::weak_ptr<State> weak = m_state;
+        DependencyTracker::Record([weak](std::function<void()> onDirty) -> Subscription {
+            auto s = weak.lock();
+            if (!s) return {};
+            const std::uint64_t id = ++s->nextId;
+            s->observers.emplace_back(id, [cb = std::move(onDirty)](const T&) {
+                if (cb) cb();
+            });
+            return Subscription([weak, id]() noexcept {
+                if (auto st = weak.lock()) {
+                    auto& o = st->observers;
+                    o.erase(std::remove_if(o.begin(), o.end(), [id](const auto& e) { return e.first == id; }), o.end());
+                }
+            });
+        });
+        return m_state->value;
+    }
 
     bool Set(T next) {
         if (m_state->value == next) return false;
@@ -110,6 +155,186 @@ private:
         std::vector<std::pair<std::uint64_t, Callback>> observers;
         State() = default;
         explicit State(T v) : value(std::move(v)) {}
+    };
+    std::shared_ptr<State> m_state;
+};
+
+// Auto-tracking Derived Reactive Property (v0.6.0)
+template <typename T>
+class Computed {
+public:
+    using Evaluator = std::function<T()>;
+    using Callback = std::function<void(const T&)>;
+
+    explicit Computed(Evaluator eval) : m_state(std::make_shared<State>(std::move(eval))) {
+        Recompute(false);
+    }
+
+    [[nodiscard]] const T& Get() const {
+        if (m_state->dirty) {
+            Recompute(false);
+        }
+        std::weak_ptr<State> weak = m_state;
+        DependencyTracker::Record([weak](std::function<void()> onDirty) -> Subscription {
+            auto s = weak.lock();
+            if (!s) return {};
+            const std::uint64_t id = ++s->nextId;
+            s->observers.emplace_back(id, [cb = std::move(onDirty)](const T&) {
+                if (cb) cb();
+            });
+            return Subscription([weak, id]() noexcept {
+                if (auto st = weak.lock()) {
+                    auto& o = st->observers;
+                    o.erase(std::remove_if(o.begin(), o.end(), [id](const auto& e) { return e.first == id; }), o.end());
+                }
+            });
+        });
+        return m_state->cached;
+    }
+
+    [[nodiscard]] Subscription Subscribe(Callback cb) const {
+        if (!cb) return {};
+        const std::uint64_t id = ++m_state->nextId;
+        m_state->observers.emplace_back(id, std::move(cb));
+        std::weak_ptr<State> weak = m_state;
+        return Subscription([weak, id]() noexcept {
+            if (auto s = weak.lock()) {
+                auto& o = s->observers;
+                o.erase(std::remove_if(o.begin(), o.end(), [id](const auto& e) { return e.first == id; }), o.end());
+            }
+        });
+    }
+
+    [[nodiscard]] std::size_t ObserverCount() const noexcept { return m_state->observers.size(); }
+
+private:
+    struct State {
+        Evaluator eval;
+        T cached{};
+        bool dirty{true};
+        std::uint64_t nextId{0};
+        SubscriptionScope depSubs;
+        std::vector<std::pair<std::uint64_t, Callback>> observers;
+        explicit State(Evaluator fn) : eval(std::move(fn)) {}
+    };
+
+    void Recompute(bool notifyOnChange) const {
+        auto s = m_state;
+        s->depSubs.Clear();
+        std::weak_ptr<State> weak = s;
+
+        T nextVal{};
+        {
+            DependencyTracker::Scope scope([weak](std::function<Subscription(std::function<void()>)> subFn) {
+                if (auto st = weak.lock()) {
+                    st->depSubs.Add(subFn([weak]() {
+                        if (auto inner = weak.lock()) {
+                            inner->dirty = true;
+                            if (!inner->observers.empty()) {
+                                Computed tmp(inner);
+                                tmp.Recompute(true);
+                            }
+                        }
+                    }));
+                }
+            });
+            nextVal = s->eval ? s->eval() : T{};
+        }
+
+        const bool changed = !(s->cached == nextVal);
+        s->cached = std::move(nextVal);
+        s->dirty = false;
+
+        if (notifyOnChange && changed) {
+            auto snap = s->observers;
+            const T copy = s->cached;
+            for (auto& [id, cb] : snap) {
+                if (weak.expired()) break;
+                if (cb) cb(copy);
+            }
+        }
+    }
+
+    explicit Computed(std::shared_ptr<State> existing) : m_state(std::move(existing)) {}
+    std::shared_ptr<State> m_state;
+};
+
+// Incremental Re-entrancy-Safe Typed List (v0.6.0)
+enum class ListChangeKind : std::uint8_t { Insert = 0, Remove, Move, Reset };
+
+struct ListChange {
+    ListChangeKind kind{ListChangeKind::Reset};
+    std::size_t index{0};
+    std::size_t toIndex{0};
+};
+
+template <typename T>
+class ObservableList {
+public:
+    using Callback = std::function<void(const ListChange&)>;
+
+    ObservableList() : m_state(std::make_shared<State>()) {}
+
+    void Insert(std::size_t index, T value) {
+        const std::size_t clamped = std::min(index, m_state->items.size());
+        m_state->items.insert(m_state->items.begin() + static_cast<std::ptrdiff_t>(clamped), std::move(value));
+        Dispatch(ListChange{ListChangeKind::Insert, clamped, clamped});
+    }
+
+    void PushBack(T value) { Insert(m_state->items.size(), std::move(value)); }
+
+    bool RemoveAt(std::size_t index) {
+        if (index >= m_state->items.size()) return false;
+        m_state->items.erase(m_state->items.begin() + static_cast<std::ptrdiff_t>(index));
+        Dispatch(ListChange{ListChangeKind::Remove, index, index});
+        return true;
+    }
+
+    bool Move(std::size_t from, std::size_t to) {
+        if (from >= m_state->items.size() || to >= m_state->items.size() || from == to) return false;
+        T item = std::move(m_state->items[from]);
+        m_state->items.erase(m_state->items.begin() + static_cast<std::ptrdiff_t>(from));
+        m_state->items.insert(m_state->items.begin() + static_cast<std::ptrdiff_t>(to), std::move(item));
+        Dispatch(ListChange{ListChangeKind::Move, from, to});
+        return true;
+    }
+
+    void Clear() {
+        m_state->items.clear();
+        Dispatch(ListChange{ListChangeKind::Reset, 0, 0});
+    }
+
+    [[nodiscard]] const std::vector<T>& Items() const noexcept { return m_state->items; }
+    [[nodiscard]] std::size_t Size() const noexcept { return m_state->items.size(); }
+
+    [[nodiscard]] Subscription Subscribe(Callback cb) const {
+        if (!cb) return {};
+        const std::uint64_t id = ++m_state->nextId;
+        m_state->observers.emplace_back(id, std::move(cb));
+        std::weak_ptr<State> weak = m_state;
+        return Subscription([weak, id]() noexcept {
+            if (auto s = weak.lock()) {
+                auto& o = s->observers;
+                o.erase(std::remove_if(o.begin(), o.end(), [id](const auto& e) { return e.first == id; }), o.end());
+            }
+        });
+    }
+
+private:
+    void Dispatch(const ListChange& change) const {
+        // Snapshot copy guarantees re-entrancy safety if a callback mutates or unsubscribes!
+        auto snap = m_state->observers;
+        std::weak_ptr<State> weak = m_state;
+        for (auto& [id, cb] : snap) {
+            if (weak.expired()) break;
+            if (cb) cb(change);
+        }
+    }
+
+    struct State {
+        std::vector<T> items;
+        std::uint64_t nextId{0};
+        std::vector<std::pair<std::uint64_t, Callback>> observers;
     };
     std::shared_ptr<State> m_state;
 };

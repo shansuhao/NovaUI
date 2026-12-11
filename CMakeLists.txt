@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NovaUI VERSION 0.5.0 LANGUAGES CXX)
+project(NovaUI VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -78,6 +78,8 @@ endif()
 add_library(NovaUICore STATIC
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
+    core/src/AnimationEngine.cpp
+    core/src/FrameArena.cpp
     core/src/Element.cpp
     core/src/Document.cpp
 )
@@ -143,6 +145,46 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
 endif()
 
 # ============================================================================
+# Target 3: NovaUI::Headless (CI Snapshot Consumer & Deterministic TextEngine)
+# ============================================================================
+add_library(NovaUIHeadless STATIC
+    backends/headless/src/HeadlessBackend.cpp
+)
+add_library(NovaUI::Headless ALIAS NovaUIHeadless)
+target_include_directories(NovaUIHeadless PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/backends/headless/include>
+    $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(NovaUIHeadless PUBLIC NovaUI::Core)
+if(MSVC)
+    target_compile_options(NovaUIHeadless PRIVATE /utf-8 /W4)
+else()
+    target_compile_options(NovaUIHeadless PRIVATE -Wall -Wextra)
+endif()
+
+# ============================================================================
+# Target 4: NovaUI::D3D12 (Interface Scaffold for v0.9.0 Game GPU Backend)
+# ============================================================================
+add_library(NovaUID3D12 INTERFACE)
+add_library(NovaUI::D3D12 ALIAS NovaUID3D12)
+target_include_directories(NovaUID3D12 INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/backends/d3d12/include>
+    $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(NovaUID3D12 INTERFACE NovaUI::Core)
+
+# ============================================================================
+# Target 5: NovaUI::DevTools (Zero-Overhead Dormant F12 Inspector Scaffold)
+# ============================================================================
+add_library(NovaUIDevTools INTERFACE)
+add_library(NovaUI::DevTools ALIAS NovaUIDevTools)
+target_include_directories(NovaUIDevTools INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/devtools/include>
+    $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(NovaUIDevTools INTERFACE NovaUI::Core)
+
+# ============================================================================
 # Unit Tests (CTest — Headless, Platform-Agnostic)
 # ============================================================================
 if(NOVAUI_BUILD_TESTS)
@@ -153,6 +195,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUITests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUITests COMMAND NovaUITests)
+
+    add_executable(NovaUIV06Tests tests/NovaUIV06Tests.cpp)
+    target_link_libraries(NovaUIV06Tests PRIVATE NovaUI::Core NovaUI::Headless NovaUI::D3D12 NovaUI::DevTools)
+    if(MSVC)
+        target_compile_options(NovaUIV06Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIV06Tests COMMAND NovaUIV06Tests)
 endif()
 
 # ============================================================================

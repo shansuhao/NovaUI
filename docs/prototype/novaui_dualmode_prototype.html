@@ -1,647 +1,1182 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark" data-mode="desktop">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>NovaUI Six-Engine Dual-Mode Interactive Prototype (Desktop Shell + Game HUD)</title>
+<title>NovaUI — 双模 1:1 交互原型（桌面外壳 + 游戏 HUD）</title>
 <style>
   :root {
-    --bg-canvas: radial-gradient(circle at 20% 20%, #101b36 0%, #090e1c 50%, #170e22 100%);
-    --glass-bg: rgba(24, 26, 34, 0.82);
-    --glass-sub: rgba(255, 255, 255, 0.06);
-    --glass-border: rgba(255, 255, 255, 0.14);
-    --rim-top: rgba(255, 255, 255, 0.28);
-    --fg-primary: #F5F5F7;
-    --fg-secondary: rgba(235, 238, 248, 0.66);
-    --fg-muted: rgba(235, 238, 248, 0.44);
-    --accent: #0A84FF;
-    --accent-soft: rgba(10, 132, 255, 0.22);
-    --danger: #FF453A;
-    --success: #30D158;
-    --warn: #FFD60A;
-    --shadow-card: 0 22px 48px rgba(0,0,0,0.52), 0 3px 10px rgba(0,0,0,0.32);
-    --font-ui: "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", sans-serif;
+    --font-sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Dark Theme (Default) — WCAG >= 4.5:1 verified */
+    --bg-desktop: radial-gradient(circle at 22% 18%, #1e293b 0%, #0f172a 48%, #090d16 100%);
+    --bg-game: radial-gradient(circle at 50% 35%, #272038 0%, #141220 55%, #090a10 100%);
+    --surface-glass: rgba(20, 22, 28, 0.84);
+    --surface-elevated: rgba(30, 33, 42, 0.92);
+    --surface-slot: rgba(24, 27, 35, 0.90);
+    --surface-hover: rgba(255, 255, 255, 0.09);
+    --surface-active: rgba(255, 255, 255, 0.15);
+    --fg-primary: #F4F4F5;
+    --fg-secondary: #D4D4D8;
+    --fg-muted: #A1A1AA;
+    --border-hairline: rgba(255, 255, 255, 0.13);
+    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.32);
+    --accent: #3B82F6;
+    --accent-soft: rgba(59, 130, 246, 0.22);
+    --focus-ring: #60A5FA;
+    --success: #34D399;
+    --danger: #F87171;
+    --danger-bg: rgba(248, 113, 113, 0.14);
+    --warn: #FBBF24;
+    --mana: #38BDF8;
+    --rarity-legend: #F59E0B;
+    --rarity-epic: #A855F7;
+    --rarity-rare: #3B82F6;
+    --rarity-common: #71717A;
+    --shimmer-a: rgba(255, 255, 255, 0.05);
+    --shimmer-b: rgba(255, 255, 255, 0.14);
   }
 
-  body.light {
-    --bg-canvas: radial-gradient(circle at 22% 22%, #c9def8 0%, #e4eaf7 52%, #f4dce3 100%);
-    --glass-bg: rgba(248, 249, 253, 0.86);
-    --glass-sub: rgba(0, 0, 0, 0.045);
-    --glass-border: rgba(15, 23, 42, 0.12);
-    --rim-top: rgba(255, 255, 255, 0.95);
-    --fg-primary: #1D1D1F;
-    --fg-secondary: rgba(29, 29, 31, 0.66);
-    --fg-muted: rgba(29, 29, 31, 0.46);
-    --accent: #007AFF;
-    --accent-soft: rgba(0, 122, 255, 0.16);
-    --shadow-card: 0 20px 42px rgba(15,23,42,0.18), 0 3px 8px rgba(15,23,42,0.09);
+  [data-theme="light"] {
+    --bg-desktop: radial-gradient(circle at 20% 20%, #e0e7ff 0%, #f1f5f9 50%, #e2e8f0 100%);
+    --bg-game: radial-gradient(circle at 50% 35%, #cbd5e1 0%, #94a3b8 55%, #64748b 100%);
+    --surface-glass: rgba(250, 251, 253, 0.88);
+    --surface-elevated: rgba(255, 255, 255, 0.95);
+    --surface-slot: rgba(244, 246, 250, 0.94);
+    --surface-hover: rgba(15, 23, 42, 0.07);
+    --surface-active: rgba(15, 23, 42, 0.13);
+    --fg-primary: #18181B;
+    --fg-secondary: #3F3F46;
+    --fg-muted: #52525B;
+    --border-hairline: rgba(15, 23, 42, 0.14);
+    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --shadow-float: 0 20px 44px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08);
+    --accent: #2563EB;
+    --accent-soft: rgba(37, 99, 235, 0.14);
+    --focus-ring: #2563EB;
+    --success: #059669;
+    --danger: #DC2626;
+    --danger-bg: rgba(220, 38, 38, 0.10);
+    --warn: #B45309;
+    --mana: #0284C7;
+    --rarity-legend: #D97706;
+    --rarity-epic: #9333EA;
+    --rarity-rare: #2563EB;
+    --rarity-common: #71717A;
+    --shimmer-a: rgba(15, 23, 42, 0.05);
+    --shimmer-b: rgba(15, 23, 42, 0.13);
   }
 
-  body.game-mode {
-    --bg-canvas: radial-gradient(ellipse at 50% 35%, #1f2a38 0%, #0d1219 60%, #05070b 100%);
-  }
-
-  * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
-    font-family: var(--font-ui);
+    font-family: var(--font-sans);
     color: var(--fg-primary);
-    background: var(--bg-canvas);
-    transition: background 0.4s ease;
+    background: var(--bg-desktop);
+    transition: background 280ms ease;
+    -webkit-font-smoothing: antialiased;
   }
+  [data-mode="game"] body, body.mode-game { background: var(--bg-game); }
 
-  /* Subtle atmospheric glow */
-  .bg-orb {
-    position: fixed; pointer-events: none; border-radius: 50%; filter: blur(90px); opacity: 0.45; z-index: 0;
-  }
-  .orb-1 { width: 520px; height: 520px; left: 10%; top: 12%; background: #0A84FF; }
-  .orb-2 { width: 420px; height: 420px; right: 12%; bottom: 16%; background: #8E44AD; }
-  body.game-mode .orb-1 { background: #1e6f5c; opacity: 0.3; }
-  body.game-mode .orb-2 { background: #c0392b; opacity: 0.25; }
-
-  /* Reusable macOS / NovaUI glass surface */
+  .tnum { font-variant-numeric: tabular-nums; }
   .glass {
-    background: var(--glass-bg);
-    backdrop-filter: blur(28px) saturate(160%);
-    -webkit-backdrop-filter: blur(28px) saturate(160%);
-    border: 1px solid var(--glass-border);
-    box-shadow: inset 0 1px 0 var(--rim-top), var(--shadow-card);
+    background: var(--surface-glass);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-float), var(--specular-top);
   }
 
-  /* =========================================================================
-     TOP DYNAMIC ISLAND (Desktop Shell Mode — 160ms Hover Intent + Drop Shelf)
-     ========================================================================= */
+  /* ==================== STAGE VISIBILITY ==================== */
+  .stage { position: fixed; inset: 0; display: none; }
+  [data-mode="desktop"] #desktop-stage { display: block; }
+  [data-mode="game"] #game-stage { display: block; }
+
+  /* ==================== DESKTOP MODE ==================== */
+  /* Simulated Active Background Editor (proves No-Activate) */
+  #bg-editor {
+    position: absolute; top: 148px; left: 50%; transform: translateX(-50%);
+    width: 580px; border-radius: 16px; padding: 12px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-float), var(--specular-top);
+  }
+  .editor-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 8px 12px; border-bottom: 1px solid var(--border-hairline);
+  }
+  .traffic-lights { display: flex; gap: 8px; align-items: center; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.r { background: #EF4444; } .dot.y { background: #F59E0B; } .dot.g { background: #22C55E; }
+  .editor-title { font-size: 13px; font-weight: 600; color: var(--fg-primary); }
+  .focus-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 600; color: var(--success);
+    background: rgba(52, 211, 153, 0.14); padding: 4px 10px; border-radius: 999px;
+  }
+  .focus-pill::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--success);
+  }
+  .editor-body {
+    padding: 16px 12px 12px; font-family: var(--font-mono); font-size: 13px; line-height: 1.7;
+    color: var(--fg-secondary);
+  }
+  .editor-line { display: flex; gap: 12px; }
+  .ln { color: var(--fg-muted); width: 20px; text-align: right; }
+  .caret {
+    display: inline-block; width: 2px; height: 15px; background: var(--accent);
+    vertical-align: middle; margin-left: 2px;
+    animation: blink 1.05s steps(1) infinite;
+  }
+  @keyframes blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+
+  /* Desktop File Icons (Draggable to Dynamic Island) */
+  #desktop-icons {
+    position: absolute; top: 96px; left: 32px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .desk-file {
+    width: 100px; padding: 10px 6px; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: grab; transition: background 140ms ease, transform 120ms ease;
+    border: 1px solid transparent;
+  }
+  .desk-file:hover { background: var(--surface-hover); border-color: var(--border-hairline); }
+  .desk-file:active { transform: scale(0.96); cursor: grabbing; }
+  .desk-file-ico {
+    width: 40px; height: 40px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 20px;
+    background: var(--surface-elevated); border: 1px solid var(--border-hairline);
+    box-shadow: var(--specular-top);
+  }
+  .desk-file-name {
+    font-size: 12px; color: var(--fg-primary); text-align: center;
+    max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* Dynamic Island (Top-Center, Hover Intent 160ms, Dynamic ScrollHeight) */
   #island-wrap {
-    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
-    z-index: 50; display: flex; flex-direction: column; align-items: center;
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+    z-index: 40; display: flex; justify-content: center;
   }
   #island {
-    background: #06070A;
-    color: #F5F5F7;
-    border: 1px solid rgba(255,255,255,0.12);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 16px 38px rgba(0,0,0,0.62);
-    border-radius: 22px;
-    overflow: hidden;
+    width: 216px; height: 38px; border-radius: 22px; overflow: hidden;
+    transition: width 320ms var(--ease-spring), height 320ms var(--ease-spring), border-color 180ms ease;
     cursor: pointer;
-    position: relative;
-    will-change: width, height, border-radius;
   }
-  #island.drop-active {
-    border-color: #0A84FF;
-    box-shadow: 0 0 0 2px rgba(10,132,255,0.45), 0 18px 42px rgba(0,0,0,0.68);
+  #island.drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-float); }
+  #island-collapsed {
+    height: 38px; padding: 0 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
   }
-  .island-collapsed {
+  .island-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+  .island-status { font-size: 12px; font-weight: 600; color: var(--fg-primary); white-space: nowrap; }
+  .island-clock { font-size: 12px; font-weight: 600; color: var(--fg-secondary); }
+
+  #island-expanded {
+    padding: 0 12px 12px; opacity: 0; pointer-events: none;
+    transition: opacity 180ms ease;
+  }
+  #island.expanded #island-expanded { opacity: 1; pointer-events: auto; }
+  .island-divider { height: 1px; background: var(--border-hairline); margin-bottom: 10px; }
+  .island-section-head {
     display: flex; align-items: center; justify-content: space-between;
-    height: 36px; padding: 0 14px; gap: 10px; font-size: 12.5px; font-weight: 500;
+    margin-bottom: 8px; padding: 0 4px;
   }
-  .island-dot { width: 7px; height: 7px; border-radius: 50%; background: #30D158; box-shadow: 0 0 8px #30D158; }
-  .island-expanded-body {
-    padding: 4px 16px 14px 16px; display: flex; flex-direction: column; gap: 10px;
-    opacity: 0; transition: opacity 0.16s ease;
+  .island-section-title { font-size: 11px; font-weight: 600; color: var(--fg-muted); letter-spacing: 0.02em; }
+  .btn-text {
+    background: none; border: none; color: var(--fg-muted); font-size: 11px; font-weight: 600;
+    cursor: pointer; padding: 4px 8px; border-radius: 6px; transition: background 120ms, color 120ms, transform 100ms;
   }
-  #island.expanded .island-expanded-body { opacity: 1; }
-  .island-drop-shelf {
+  .btn-text:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg-primary); }
+  .btn-text:active:not(:disabled) { transform: scale(0.96); }
+  .btn-text:disabled { opacity: 0.42; cursor: not-allowed; }
+
+  #island-shelf { display: flex; flex-direction: column; gap: 6px; }
+  .shelf-item {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 9px 12px; border-radius: 11px;
-    background: rgba(255,255,255,0.06); border: 1px dashed rgba(255,255,255,0.18);
-    font-size: 12px; color: rgba(255,255,255,0.72);
+    padding: 8px 10px; border-radius: 10px; /* Concentric: 22 - 12 = 10px */
+    background: var(--surface-elevated); border: 1px solid var(--border-hairline);
+    font-size: 12px;
   }
-  .shelf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .shelf-chip {
-    padding: 3px 8px; border-radius: 6px; background: rgba(10,132,255,0.22);
-    color: #fff; font-size: 11px; display: inline-flex; align-items: center; gap: 5px;
+  .shelf-name {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--fg-primary); font-weight: 500;
   }
-  #intent-pill {
-    margin-top: 6px; padding: 3px 10px; border-radius: 99px;
-    background: rgba(10,132,255,0.18); border: 1px solid rgba(10,132,255,0.45);
-    color: #fff; font-size: 11px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
-  }
-  #intent-pill.show { opacity: 1; }
-
-  /* =========================================================================
-     LEFT CONTROL LAB (Mode Switch + 6-Engine Telemetry + Spring Physics Lab)
-     ========================================================================= */
-  #lab-panel {
-    position: fixed; left: 20px; top: 68px; width: 312px; border-radius: 16px;
-    padding: 14px; display: flex; flex-direction: column; gap: 11px; z-index: 40;
-  }
-  .lab-title { font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
-  .pill { padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 600; background: var(--accent); color: #fff; }
-  .seg-ctrl {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px;
-    border-radius: 10px; background: var(--glass-sub); border: 1px solid var(--glass-border);
-  }
-  .seg-btn {
-    border: none; background: transparent; color: var(--fg-secondary); font-size: 12px; font-weight: 600;
-    padding: 6px 8px; border-radius: 7px; cursor: pointer; transition: all 0.15s;
-  }
-  .seg-btn.active { background: var(--accent); color: #fff; }
-  .lab-section {
-    padding: 10px; border-radius: 11px; background: var(--glass-sub); border: 1px solid var(--glass-border);
-    display: flex; flex-direction: column; gap: 8px;
-  }
-  .sec-hdr { font-size: 11px; font-weight: 600; color: var(--fg-muted); letter-spacing: 0.3px; }
-  .slider-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-  .slider-row input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
-  .mono { font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; color: var(--fg-secondary); }
-  .engine-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-  .eng-badge {
-    padding: 5px 7px; border-radius: 7px; background: rgba(0,0,0,0.18);
-    border: 1px solid var(--glass-border); font-size: 11px; display: flex; justify-content: space-between;
-  }
-  body.light .eng-badge { background: rgba(255,255,255,0.55); }
-  .eng-ok { color: var(--success); font-weight: 600; }
-  .cpp-box {
-    background: rgba(0,0,0,0.34); border-radius: 8px; padding: 8px;
-    font-family: "Cascadia Code", Consolas, monospace; font-size: 10.5px; color: #9cdcfe;
-    line-height: 1.45; white-space: pre; overflow-x: auto;
-  }
-  body.light .cpp-box { background: #1e222b; color: #9cdcfe; }
-
-  /* =========================================================================
-     DESKTOP STAGE (Right-click Grouped Menu + Studio Card + Fish-Eye Dock)
-     ========================================================================= */
-  #desktop-stage { position: fixed; inset: 0; z-index: 10; transition: opacity 0.25s; }
-  body.game-mode #desktop-stage { opacity: 0; pointer-events: none; }
-
-  .desktop-hint {
-    position: fixed; right: 24px; top: 68px; padding: 10px 14px; border-radius: 12px;
-    font-size: 12px; color: var(--fg-secondary); max-width: 300px; line-height: 1.5;
+  .shelf-empty {
+    padding: 12px; border-radius: 10px; text-align: center;
+    border: 1px dashed var(--border-hairline); font-size: 12px; color: var(--fg-muted);
   }
 
-  /* Floating 4-Zone Context Menu */
-  #ctx-menu {
-    position: fixed; width: 276px; border-radius: 13px; padding: 6px; z-index: 60;
-    display: none; flex-direction: column; gap: 2px;
-  }
-  #ctx-menu.open { display: flex; }
-  .ctx-sec { font-size: 10.5px; font-weight: 600; color: var(--fg-muted); padding: 4px 10px 2px; }
-  .ctx-row {
-    display: flex; align-items: center; gap: 9px; height: 29px; padding: 0 9px; border-radius: 7px;
-    font-size: 12.5px; cursor: pointer; transition: background 0.09s, color 0.09s;
-  }
-  .ctx-row:hover, .ctx-row.focused { background: var(--accent); color: #fff; }
-  .ctx-row:hover .ctx-sub, .ctx-row.focused .ctx-sub { color: rgba(255,255,255,0.85); }
-  .ctx-row:hover .ctx-badge, .ctx-row.focused .ctx-badge { background: rgba(255,255,255,0.24); color: #fff; }
-  .ctx-row.danger { color: var(--danger); }
-  .ctx-row.danger:hover { background: var(--danger); color: #fff; }
-  .ctx-label { flex: 1; }
-  .ctx-sub { font-size: 11px; color: var(--fg-muted); }
-  .ctx-badge { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--glass-sub); color: var(--fg-secondary); }
-  .ctx-div { height: 1px; background: var(--glass-border); margin: 4px 8px; }
-
-  /* Bottom Gaussian Fish-Eye Dock */
-  #dock-wrap {
-    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 45;
-  }
+  /* Dock (Bottom-Center, 450ms Tooltip) */
   #dock {
-    display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px; border-radius: 20px; height: 64px;
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    padding: 8px; border-radius: 20px; display: flex; align-items: center; gap: 8px; z-index: 30;
   }
-  .dock-item {
-    width: 46px; height: 46px; border-radius: 12px;
-    background: var(--glass-sub); border: 1px solid var(--glass-border);
+  .dock-btn {
+    width: 44px; height: 44px; border-radius: 12px; /* Concentric: 20 - 8 = 12px */
+    border: 1px solid var(--border-hairline); background: var(--surface-elevated);
+    color: var(--fg-primary); font-size: 20px; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
-    cursor: pointer; position: relative; transform-origin: bottom center;
-    will-change: transform;
+    transition: transform 200ms var(--ease-spring), background 140ms ease;
+    position: relative;
   }
-  .dock-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .dock-dot {
-    position: absolute; bottom: -5px; width: 4px; height: 4px; border-radius: 50%;
-    background: var(--fg-primary); opacity: 0.7;
-  }
+  .dock-btn:hover { transform: translateY(-4px) scale(1.06); background: var(--surface-hover); }
+  .dock-btn:active { transform: translateY(-1px) scale(0.96); }
+  .dock-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
+  .dock-btn.bouncing { animation: dockBounce 360ms var(--ease-spring); }
+  @keyframes dockBounce { 0% { transform: translateY(0); } 45% { transform: translateY(-10px); } 100% { transform: translateY(0); } }
 
-  /* =========================================================================
-     GAME HUD STAGE (Spring Delayed HP Bar + 4x6 Drag Inventory + Skill Bar)
-     ========================================================================= */
-  #game-stage {
-    position: fixed; inset: 0; z-index: 15; opacity: 0; pointer-events: none; transition: opacity 0.25s;
+  /* 4-Zone Context Menu */
+  #ctx-menu {
+    position: fixed; width: 244px; padding: 6px; border-radius: 14px;
+    z-index: 80; display: none; outline: none;
+    transform-origin: top left; animation: menuIn 140ms var(--ease-spring);
   }
-  body.game-mode #game-stage { opacity: 1; pointer-events: auto; }
+  #ctx-menu.open { display: block; }
+  @keyframes menuIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+  .ctx-zone-label {
+    font-size: 11px; font-weight: 600; color: var(--fg-muted);
+    padding: 6px 10px 4px;
+  }
+  .ctx-sep { height: 1px; background: var(--border-hairline); margin: 4px 6px; }
+  .ctx-item {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 10px; border-radius: 8px; /* Concentric: 14 - 6 = 8px */
+    border: none; background: transparent; color: var(--fg-primary);
+    font-family: var(--font-sans); font-size: 13px; cursor: pointer; text-align: left;
+    transition: background 100ms ease, transform 80ms ease;
+  }
+  .ctx-item .ctx-left { display: flex; align-items: center; gap: 8px; }
+  .ctx-item .ctx-key { font-size: 11px; color: var(--fg-muted); font-family: var(--font-mono); }
+  .ctx-item:hover:not(:disabled), .ctx-item.kb-active:not(:disabled) { background: var(--accent); color: #FFFFFF; }
+  .ctx-item:hover:not(:disabled) .ctx-key, .ctx-item.kb-active:not(:disabled) .ctx-key { color: rgba(255,255,255,0.85); }
+  .ctx-item:active:not(:disabled) { transform: scale(0.98); }
+  .ctx-item.danger { color: var(--danger); }
+  .ctx-item.danger:hover:not(:disabled), .ctx-item.danger.kb-active:not(:disabled) { background: var(--danger); color: #FFFFFF; }
+  .ctx-item:disabled { opacity: 0.42; cursor: not-allowed; }
 
-  /* Top-Right Vitals HUD (Spring Delayed Damage Trail) */
-  #game-vitals {
-    position: fixed; right: 24px; top: 24px; width: 320px; padding: 14px; border-radius: 14px;
-    display: flex; flex-direction: column; gap: 10px;
+  /* ==================== GAME HUD MODE ==================== */
+  /* Top-Left Vital Frame (High-contrast scrim in both Dark & Light) */
+  #hud-vitals {
+    position: fixed; top: 20px; left: 24px; width: 276px;
+    padding: 12px 14px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px;
   }
+  .vital-head { display: flex; align-items: center; justify-content: space-between; }
+  .hero-name { font-size: 14px; font-weight: 700; color: var(--fg-primary); }
+  .hero-lvl {
+    font-size: 11px; font-weight: 700; color: var(--warn);
+    padding: 2px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.16);
+  }
+  .bar-group { display: flex; flex-direction: column; gap: 4px; }
+  .bar-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--fg-secondary); font-weight: 600; }
   .bar-track {
-    height: 12px; border-radius: 99px; background: rgba(0,0,0,0.45); overflow: hidden;
-    position: relative; border: 1px solid rgba(255,255,255,0.12);
+    height: 10px; border-radius: 6px; background: rgba(128, 128, 140, 0.22); overflow: hidden;
   }
-  .bar-trail { position: absolute; inset: 0; width: 100%; background: rgba(255,255,255,0.75); }
-  .bar-fill { position: absolute; inset: 0; width: 100%; background: linear-gradient(90deg, #ff3b30, #ff6b6b); }
-  .bar-fill.mp { background: linear-gradient(90deg, #007aff, #5ac8fa); }
-  .hud-btn-row { display: flex; gap: 8px; }
+  .bar-fill { height: 100%; border-radius: 6px; transition: width 260ms var(--ease-spring); }
+  .bar-fill.hp { background: linear-gradient(90deg, #DC2626, #EF4444); }
+  .bar-fill.mp { background: linear-gradient(90deg, #0284C7, #38BDF8); }
+  .vital-actions { display: flex; gap: 8px; padding-top: 2px; }
   .hud-btn {
-    flex: 1; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--glass-border);
-    background: var(--glass-sub); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+    flex: 1; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--border-hairline); background: var(--surface-elevated);
+    color: var(--fg-primary); font-family: var(--font-sans); font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: background 120ms, transform 100ms;
   }
-  .hud-btn:hover { background: var(--accent); border-color: var(--accent); }
+  .hud-btn:hover:not(:disabled) { background: var(--surface-hover); }
+  .hud-btn:active:not(:disabled) { transform: scale(0.97); }
+  .hud-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
+  .hud-btn:disabled { opacity: 0.42; cursor: not-allowed; }
 
-  /* Center 4x6 Drag-and-Drop Game Inventory Grid */
+  /* Centered 4x6 (24-Slot) Inventory Panel */
   #game-inventory {
-    position: fixed; left: 54%; top: 50%; transform: translate(-50%, -52%);
-    width: 416px; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -54%);
+    width: 452px; padding: 14px; border-radius: 18px;
+    display: flex; flex-direction: column; gap: 12px;
   }
-  .inv-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-  .inv-slot {
-    height: 56px; border-radius: 10px; background: rgba(0,0,0,0.34);
-    border: 1px solid rgba(255,255,255,0.12); display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 3px; cursor: grab;
-    position: relative; transition: border-color 0.12s, transform 0.12s;
+  .inv-header { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
+  .inv-title { font-size: 15px; font-weight: 700; color: var(--fg-primary); }
+  .inv-subtitle { font-size: 12px; color: var(--fg-muted); }
+  .inv-tabs { display: flex; gap: 6px; }
+  .inv-tab {
+    padding: 6px 12px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--fg-muted); font-family: var(--font-sans);
+    font-size: 12px; font-weight: 600; cursor: pointer; transition: all 140ms ease;
   }
-  .inv-slot:hover, .inv-slot.focus-ring {
-    border-color: #0A84FF; box-shadow: 0 0 0 2px rgba(10,132,255,0.38); transform: translateY(-1px);
+  .inv-tab:hover { background: var(--surface-hover); color: var(--fg-primary); }
+  .inv-tab.active {
+    background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
   }
-  .inv-slot.drag-over { border-color: #FFD60A; background: rgba(255,214,10,0.14); }
-  .inv-rarity-epic { border-color: rgba(175, 82, 222, 0.7); }
-  .inv-rarity-legend { border-color: rgba(255, 159, 10, 0.8); }
-  .inv-qty { position: absolute; right: 5px; bottom: 3px; font-size: 10px; color: rgba(255,255,255,0.72); font-weight: 600; }
+  .inv-tab:active { transform: scale(0.97); }
 
-  /* Bottom Skill Bar with Radial Cooldown */
+  #inv-grid {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+    padding: 10px; border-radius: 12px; background: rgba(128, 128, 140, 0.08);
+    border: 1px solid var(--border-hairline);
+  }
+  .inv-slot {
+    aspect-ratio: 1; border-radius: 8px; /* Concentric: 18 - 10 = 8px */
+    background: var(--surface-slot); border: 1.5px solid var(--border-hairline);
+    display: flex; align-items: center; justify-content: center;
+    position: relative; cursor: pointer; outline: none;
+    transition: transform 120ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .inv-slot:hover { background: var(--surface-hover); }
+  .inv-slot:active { transform: scale(0.95); }
+  .inv-slot.kb-focus { box-shadow: 0 0 0 2px var(--focus-ring); border-color: var(--focus-ring); }
+  .inv-slot.picked { box-shadow: 0 0 0 2px var(--warn); border-color: var(--warn); transform: translateY(-2px); }
+  .inv-slot.r-legend { border-color: var(--rarity-legend); }
+  .inv-slot.r-epic { border-color: var(--rarity-epic); }
+  .inv-slot.r-rare { border-color: var(--rarity-rare); }
+  .slot-ico { font-size: 24px; pointer-events: none; }
+  .slot-qty {
+    position: absolute; right: 5px; bottom: 3px;
+    font-size: 11px; font-weight: 700; color: var(--fg-primary);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+  }
+  .slot-badge {
+    position: absolute; left: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--success);
+  }
+
+  #inv-empty {
+    display: none; padding: 48px 16px; text-align: center;
+    border-radius: 12px; border: 1px dashed var(--border-hairline);
+    color: var(--fg-muted); flex-direction: column; align-items: center; gap: 8px;
+  }
+  #inv-empty.show { display: flex; }
+  .empty-ico { font-size: 28px; opacity: 0.7; }
+  .empty-title { font-size: 14px; font-weight: 600; color: var(--fg-primary); }
+  .empty-desc { font-size: 12px; color: var(--fg-muted); }
+
+  /* Loading Shimmer State */
+  .skeleton .inv-slot {
+    background: linear-gradient(90deg, var(--shimmer-a) 25%, var(--shimmer-b) 50%, var(--shimmer-a) 75%);
+    background-size: 200% 100%; animation: shimmer 1.2s infinite; border-color: transparent;
+  }
+  .skeleton .inv-slot * { opacity: 0; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+  /* Centered Bottom Skill Bar (True Conic-Gradient Radial Sweep Cooldown) */
   #skill-bar {
-    position: fixed; bottom: 24px; left: 54%; transform: translateX(-50%);
-    display: flex; gap: 10px; padding: 10px 14px; border-radius: 16px;
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    padding: 8px; border-radius: 16px; display: flex; gap: 8px; z-index: 30;
   }
   .skill-slot {
-    width: 54px; height: 54px; border-radius: 12px; background: rgba(0,0,0,0.45);
-    border: 1px solid rgba(255,255,255,0.16); position: relative; overflow: hidden;
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
-  }
-  .skill-slot:hover { border-color: #0A84FF; }
-  .skill-key { position: absolute; left: 5px; top: 3px; font-size: 10px; color: rgba(255,255,255,0.6); font-weight: 700; }
-  .skill-cd {
-    position: absolute; inset: 0; background: rgba(0,0,0,0.68);
+    width: 56px; height: 56px; border-radius: 8px; /* Concentric: 16 - 8 = 8px */
+    border: 1px solid var(--border-hairline); background: var(--surface-elevated);
+    position: relative; overflow: hidden; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
-    font-size: 14px; font-weight: 700; color: #fff; opacity: 0; pointer-events: none;
+    transition: transform 100ms ease, border-color 140ms ease;
   }
-  .skill-cd.active { opacity: 1; }
+  .skill-slot:hover:not(:disabled) { border-color: var(--accent); }
+  .skill-slot:active:not(:disabled) { transform: scale(0.95); }
+  .skill-slot:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
+  .skill-ico { font-size: 24px; }
+  .skill-key {
+    position: absolute; top: 3px; left: 5px;
+    font-size: 10px; font-weight: 700; color: var(--fg-muted); font-family: var(--font-mono);
+  }
+  .skill-cd-mask {
+    position: absolute; inset: 0; pointer-events: none; display: none;
+    align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 800; color: #FFFFFF;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  }
 
-  /* Dynamic Floating Tooltip */
+  /* ==================== SHARED FLOATING TOOLTIP ==================== */
   #tooltip {
-    position: fixed; z-index: 99; pointer-events: none; display: none;
-    padding: 8px 11px; border-radius: 9px; max-width: 230px; font-size: 12px; line-height: 1.45;
+    position: fixed; z-index: 95; pointer-events: none; display: none;
+    max-width: 268px; padding: 10px 12px; border-radius: 12px;
+    font-size: 12px; line-height: 1.5;
   }
   #tooltip.show { display: block; }
+  .tt-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .tt-sub { font-size: 11px; color: var(--fg-muted); margin-bottom: 6px; }
+  .tt-stat-row { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; }
+  .tt-delta-pos { color: var(--success); font-weight: 700; }
+  .tt-delta-neg { color: var(--danger); font-weight: 700; }
+  .tt-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border-hairline); font-size: 11px; color: var(--fg-muted); }
 
-  svg.sf { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  /* Drag Ghost */
+  #drag-ghost {
+    position: fixed; z-index: 100; pointer-events: none; display: none;
+    padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    transform: translate(-50%, -50%) scale(1.04); opacity: 0.92;
+  }
+
+  /* ==================== TOAST STACK (Max 3, 3s Auto, Hover Pause) ==================== */
+  #toast-stack {
+    position: fixed; top: 64px; right: 20px; z-index: 90;
+    display: flex; flex-direction: column; gap: 8px; width: 300px;
+  }
+  .toast {
+    padding: 10px 12px; border-radius: 12px; font-size: 13px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    animation: toastIn 200ms var(--ease-spring);
+  }
+  .toast.error { border-color: var(--danger); }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+  .toast-btn {
+    border: 1px solid var(--border-hairline); background: var(--surface-elevated);
+    color: var(--accent); font-family: var(--font-sans); font-size: 12px; font-weight: 700;
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; flex-shrink: 0;
+  }
+  .toast-btn:hover { background: var(--surface-hover); }
+
+  /* ==================== COMPACT BOTTOM-LEFT FLOATING PILL & DRAWER ==================== */
+  #switcher-pill {
+    position: fixed; bottom: 16px; left: 16px; z-index: 60;
+    padding: 4px; border-radius: 14px; display: flex; align-items: center; gap: 4px;
+  }
+  .pill-seg {
+    display: flex; gap: 2px; padding: 2px; border-radius: 10px;
+    background: rgba(128, 128, 140, 0.12);
+  }
+  .pill-btn {
+    padding: 6px 10px; border-radius: 8px; border: none; background: transparent;
+    color: var(--fg-muted); font-family: var(--font-sans); font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 140ms ease;
+  }
+  .pill-btn:hover { color: var(--fg-primary); }
+  .pill-btn.active { background: var(--surface-elevated); color: var(--fg-primary); box-shadow: 0 1px 4px rgba(0,0,0,0.16); }
+  .pill-btn:active { transform: scale(0.96); }
+
+  #tuning-drawer {
+    position: fixed; bottom: 64px; left: 16px; width: 268px; padding: 14px;
+    border-radius: 16px; z-index: 60; display: none; flex-direction: column; gap: 12px;
+  }
+  #tuning-drawer.open { display: flex; animation: menuIn 160ms var(--ease-spring); }
+  .drawer-row { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .drawer-label { display: flex; justify-content: space-between; color: var(--fg-secondary); font-weight: 600; }
+  .drawer-actions { display: flex; gap: 8px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
 </style>
 </head>
 <body>
-  <div class="bg-orb orb-1"></div>
-  <div class="bg-orb orb-2"></div>
 
-  <!-- 1. Left Architecture & Physics Lab -->
-  <aside id="lab-panel" class="glass">
-    <div class="lab-title">
-      <span>NovaUI 六引擎原型台</span>
-      <span class="pill">RFC-004</span>
-    </div>
-
-    <div class="seg-ctrl">
-      <button id="btn-desktop" class="seg-btn active">Desktop Shell</button>
-      <button id="btn-game" class="seg-btn">Game HUD</button>
-    </div>
-
-    <div class="lab-section">
-      <div class="sec-hdr">运行模式与外观</div>
-      <div class="slider-row">
-        <span>主题模式</span>
-        <button id="btn-theme" class="seg-btn active" style="padding:4px 10px;">切换 Dark / Light</button>
-      </div>
-      <div class="slider-row">
-        <span>弹簧刚度 k</span>
-        <input id="sl-k" type="range" min="120" max="600" value="320" />
-        <span id="val-k" class="mono">320</span>
-      </div>
-      <div class="slider-row">
-        <span>弹簧阻尼 c</span>
-        <input id="sl-c" type="range" min="12" max="48" value="26" />
-        <span id="val-c" class="mono">26</span>
-      </div>
-    </div>
-
-    <div class="lab-section">
-      <div class="sec-hdr">6 大基础引擎实时状态</div>
-      <div class="engine-grid">
-        <div class="eng-badge"><span>调度引擎</span><span id="eng-sched" class="eng-ok">0fps 休眠</span></div>
-        <div class="eng-badge"><span>渲染引擎</span><span id="eng-ren" class="eng-ok">D2D/DComp</span></div>
-        <div class="eng-badge"><span>事件引擎</span><span id="eng-evt" class="eng-ok">FReply</span></div>
-        <div class="eng-badge"><span>动画引擎</span><span id="eng-anim" class="eng-ok">Spring</span></div>
-        <div class="eng-badge"><span>MVVM 驱动</span><span class="eng-ok">Signals</span></div>
-        <div class="eng-badge"><span>组件引擎</span><span class="eng-ok">Pooled</span></div>
-      </div>
-    </div>
-
-    <div class="lab-section">
-      <div class="sec-hdr">实时导出 C++20 物理规格</div>
-      <div id="cpp-spec" class="cpp-box"></div>
-    </div>
-  </aside>
-
-  <!-- 2. Desktop Shell Stage -->
-  <div id="desktop-stage">
-    <!-- Top Dynamic Island with 160ms Hover Intent & DragDrop Shelf -->
-    <div id="island-wrap">
-      <div id="island">
-        <div class="island-collapsed">
+<!-- ==================== DESKTOP SHELL STAGE ==================== -->
+<main id="desktop-stage" class="stage">
+  <!-- Dynamic Island -->
+  <div id="island-wrap">
+    <div id="island" class="glass" role="region" aria-label="灵动岛">
+      <div id="island-collapsed">
+        <div style="display:flex;align-items:center;gap:8px;">
           <span class="island-dot"></span>
-          <span id="island-clock">22:25</span>
-          <span style="opacity:0.55;font-size:11px;">NovaShell · 就绪</span>
+          <span class="island-status" id="island-pill-text">已就绪</span>
         </div>
-        <div class="island-expanded-body">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
-            <span>快速中转暂存架（Drop Shelf）</span>
-            <span style="opacity:0.55;">支持直接拖入本地文件</span>
-          </div>
-          <div id="drop-shelf" class="island-drop-shelf">
-            <div id="shelf-chips" class="shelf-chips"><span>把任意文件拖到这里暂存...</span></div>
-            <button id="btn-clear-shelf" style="border:none;background:rgba(255,255,255,0.12);color:#fff;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;">清空</button>
-          </div>
-        </div>
+        <span class="island-clock tnum" id="island-clock">00:00</span>
       </div>
-      <div id="intent-pill">防误触检测中</div>
-    </div>
-
-    <div class="desktop-hint glass">
-      <b>Desktop Shell 交互演练：</b><br/>
-      1. 鼠标快速划过顶部灵动岛 → 忽略误触；停留 &gt;160ms → 弹簧展开。<br/>
-      2. 桌面空白处<b>点击右键</b> → 弹出 4 区分组菜单（含级联高亮）。<br/>
-      3. 拖任意本地文件到灵动岛 → 演练暂存架。<br/>
-      4. 光标滑过底部 Dock → 高斯鱼眼平滑放大。
-    </div>
-
-    <!-- 4-Zone Context Menu -->
-    <div id="ctx-menu" class="glass">
-      <div class="ctx-sec">常用操作</div>
-      <div class="ctx-row"><span class="ctx-label">打开</span><span class="ctx-sub">Enter</span></div>
-      <div class="ctx-div"></div>
-      <div class="ctx-sec">开发工具与扩展</div>
-      <div class="ctx-row focused"><span class="ctx-label">Open Git Bash Here</span><span class="ctx-badge">扩展</span></div>
-      <div class="ctx-row"><span class="ctx-label">通过 VS Code 打开</span><span class="ctx-badge">扩展</span></div>
-      <div class="ctx-row"><span class="ctx-label">运行 Git Status</span><span class="ctx-badge">自定义</span></div>
-      <div class="ctx-div"></div>
-      <div class="ctx-sec">系统</div>
-      <div class="ctx-row danger"><span class="ctx-label">移到回收站</span><span class="ctx-sub">Del</span></div>
-    </div>
-
-    <!-- Bottom Gaussian Fish-Eye Dock -->
-    <div id="dock-wrap">
-      <div id="dock" class="glass">
-        <div class="dock-item" data-tip="文件管理器 (NovaFiles)" tabindex="0"><svg class="sf" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="dock-dot"></span></div>
-        <div class="dock-item" data-tip="终端 (Git Bash / WT)" tabindex="0"><svg class="sf" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><polyline points="7 10 10 12.5 7 15"/><line x1="12.5" y1="15" x2="16.5" y2="15"/></svg><span class="dock-dot"></span></div>
-        <div class="dock-item" data-tip="代码编辑器 (VS Code)" tabindex="0"><svg class="sf" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
-        <div class="dock-item" data-tip="NovaUI Studio 控制台" tabindex="0"><svg class="sf" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></svg><span class="dock-dot"></span></div>
-        <div class="dock-item" data-tip="全局搜索 (Spotlight)" tabindex="0"><svg class="sf" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg></div>
+      <div id="island-expanded">
+        <div class="island-divider"></div>
+        <div class="island-section-head">
+          <span class="island-section-title">暂存托盘</span>
+          <button class="btn-text" id="btn-clear-shelf" disabled>清空</button>
+        </div>
+        <div id="island-shelf"></div>
       </div>
     </div>
   </div>
 
-  <!-- 3. Game HUD Stage -->
-  <div id="game-stage">
-    <div id="game-vitals" class="glass">
-      <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
-        <span>HP · 生命值 (弹簧延迟扣血条)</span><span id="hp-text" class="mono">840 / 1000</span>
-      </div>
-      <div class="bar-track"><div id="hp-trail" class="bar-trail"></div><div id="hp-fill" class="bar-fill"></div></div>
-      <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
-        <span>MP · 灵力值</span><span id="mp-text" class="mono">420 / 500</span>
-      </div>
-      <div class="bar-track"><div id="mp-fill" class="bar-fill mp" style="width:84%;"></div></div>
-      <div class="hud-btn-row">
-        <button id="btn-dmg" class="hud-btn">模拟受击 (-180)</button>
-        <button id="btn-heal" class="hud-btn">恢复生命 (+220)</button>
-      </div>
+  <!-- Draggable Desktop Files -->
+  <div id="desktop-icons">
+    <div class="desk-file" data-file="NovaUI_v06_Architecture_Specification_Final.pdf" data-ico="📄" tabindex="0">
+      <div class="desk-file-ico">📄</div>
+      <span class="desk-file-name">架构白皮书.pdf</span>
     </div>
-
-    <div id="game-inventory" class="glass">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:14px;font-weight:600;">行囊背包 (4×6 Grid · 支持拖拽换位 & 方向键 FocusGraph)</span>
-        <span class="mono">FReply::Handled</span>
-      </div>
-      <div id="inv-grid" class="inv-grid"></div>
-    </div>
-
-    <div id="skill-bar" class="glass">
-      <div class="skill-slot" data-key="1" data-cd="3"><span class="skill-key">1</span><svg class="sf" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><div class="skill-cd"></div></div>
-      <div class="skill-slot" data-key="2" data-cd="5"><span class="skill-key">2</span><svg class="sf" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><div class="skill-cd"></div></div>
-      <div class="skill-slot" data-key="3" data-cd="4"><span class="skill-key">3</span><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><div class="skill-cd"></div></div>
-      <div class="skill-slot" data-key="4" data-cd="8"><span class="skill-key">4</span><svg class="sf" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/></svg><div class="skill-cd"></div></div>
+    <div class="desk-file" data-file="HeroSkin_Albedo_4K.png" data-ico="🖼️" tabindex="0">
+      <div class="desk-file-ico">🖼️</div>
+      <span class="desk-file-name">角色贴图.png</span>
     </div>
   </div>
 
-  <div id="tooltip" class="glass"></div>
+  <!-- Simulated Background Active Editor (Proves WS_EX_NOACTIVATE) -->
+  <section id="bg-editor" aria-label="前台活动窗口">
+    <div class="editor-header">
+      <div class="traffic-lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+      <span class="editor-title">main.cpp — 正在编辑</span>
+      <span class="focus-pill">前台焦点未丢失</span>
+    </div>
+    <div class="editor-body">
+      <div class="editor-line"><span class="ln tnum">1</span><span>auto view = NovaUI::Load("shell/island.nxml");</span></div>
+      <div class="editor-line"><span class="ln tnum">2</span><span>view-&gt;Bind("ClockText", vm.clockText);</span></div>
+      <div class="editor-line"><span class="ln tnum">3</span><span>host.Run(ExecutionMode::DesktopSingleThread);<span class="caret"></span></span></div>
+    </div>
+  </section>
+
+  <!-- Floating Glass Dock -->
+  <nav id="dock" class="glass" aria-label="应用 Dock">
+    <button class="dock-btn" data-tip="文件管理器" data-app="文件管理器">📁</button>
+    <button class="dock-btn" data-tip="代码编辑器" data-app="代码编辑器">💻</button>
+    <button class="dock-btn" data-tip="终端命令行" data-app="终端命令行">⌨️</button>
+    <button class="dock-btn" data-tip="系统设置" data-app="系统设置">⚙️</button>
+  </nav>
+
+  <!-- 4-Zone Context Menu -->
+  <div id="ctx-menu" class="glass" role="menu" tabindex="-1">
+    <div class="ctx-zone-label">文件操作</div>
+    <button class="ctx-item" role="menuitem" data-act="open"><span class="ctx-left"><span>📂</span><span>打开</span></span><span class="ctx-key">Enter</span></button>
+    <button class="ctx-item" role="menuitem" data-act="copy"><span class="ctx-left"><span>📋</span><span>复制路径</span></span><span class="ctx-key">Ctrl+C</span></button>
+    <div class="ctx-sep"></div>
+    <div class="ctx-zone-label">开发扩展</div>
+    <button class="ctx-item" role="menuitem" data-act="git"><span class="ctx-left"><span>🌿</span><span>在 Git Bash 中打开</span></span><span class="ctx-key">G</span></button>
+    <button class="ctx-item" role="menuitem" data-act="code"><span class="ctx-left"><span>⚡</span><span>用 VS Code 打开</span></span><span class="ctx-key">V</span></button>
+    <div class="ctx-sep"></div>
+    <div class="ctx-zone-label">视图与快捷</div>
+    <button class="ctx-item" role="menuitem" data-act="refresh"><span class="ctx-left"><span>🔄</span><span>刷新桌面</span></span><span class="ctx-key">F5</span></button>
+    <button class="ctx-item" role="menuitem" data-act="paste" disabled><span class="ctx-left"><span>📌</span><span>粘贴（剪贴板为空）</span></span><span class="ctx-key">Ctrl+V</span></button>
+    <div class="ctx-sep"></div>
+    <div class="ctx-zone-label">危险操作</div>
+    <button class="ctx-item danger" role="menuitem" data-act="trash"><span class="ctx-left"><span>🗑️</span><span>移到回收站</span></span><span class="ctx-key">Del</span></button>
+  </div>
+</main>
+
+<!-- ==================== GAME HUD STAGE ==================== -->
+<main id="game-stage" class="stage">
+  <!-- Top-Left Vitals -->
+  <section id="hud-vitals" class="glass" aria-label="角色状态">
+    <div class="vital-head">
+      <span class="hero-name">霜刃游侠 · 艾琳</span>
+      <span class="hero-lvl tnum">Lv.42</span>
+    </div>
+    <div class="bar-group">
+      <div class="bar-meta"><span>生命值</span><span class="tnum" id="hp-text">780 / 1000</span></div>
+      <div class="bar-track"><div class="bar-fill hp" id="hp-fill" style="width:78%"></div></div>
+    </div>
+    <div class="bar-group">
+      <div class="bar-meta"><span>灵力值</span><span class="tnum" id="mp-text">340 / 400</span></div>
+      <div class="bar-track"><div class="bar-fill mp" id="mp-fill" style="width:85%"></div></div>
+    </div>
+    <div class="vital-actions">
+      <button class="hud-btn" id="btn-dmg">模拟受击</button>
+      <button class="hud-btn" id="btn-heal">恢复生命</button>
+    </div>
+  </section>
+
+  <!-- Centered 4x6 (24-Slot) Inventory -->
+  <section id="game-inventory" class="glass" aria-label="行囊">
+    <div class="inv-header">
+      <span class="inv-title tnum" id="inv-title">行囊 · 4 / 24</span>
+      <span class="inv-subtitle">Space 拾取交换 · Enter 使用</span>
+    </div>
+    <div class="inv-tabs" role="tablist">
+      <button class="inv-tab active" data-tab="all">全部 (4)</button>
+      <button class="inv-tab" data-tab="equip">装备 (3)</button>
+      <button class="inv-tab" data-tab="consumable">消耗品 (1)</button>
+      <button class="inv-tab" data-tab="quest">任务物品 (0)</button>
+    </div>
+    <div id="inv-grid" role="grid"></div>
+    <div id="inv-empty">
+      <span class="empty-ico">🧭</span>
+      <span class="empty-title">暂无任务物品</span>
+      <span class="empty-desc">完成主线或支线探索后，关键道具将自动收纳于此</span>
+    </div>
+  </section>
+
+  <!-- Centered Bottom Skill Bar -->
+  <section id="skill-bar" class="glass" aria-label="技能栏">
+    <button class="skill-slot" data-skill="0" data-key="Q" data-cd="4.0" data-name="霜华斩">
+      <span class="skill-key">Q</span><span class="skill-ico">❄️</span><div class="skill-cd-mask tnum"></div>
+    </button>
+    <button class="skill-slot" data-skill="1" data-key="W" data-cd="6.0" data-name="影步闪避">
+      <span class="skill-key">W</span><span class="skill-ico">💨</span><div class="skill-cd-mask tnum"></div>
+    </button>
+    <button class="skill-slot" data-skill="2" data-key="E" data-cd="8.0" data-name="星界护盾">
+      <span class="skill-key">E</span><span class="skill-ico">🛡️</span><div class="skill-cd-mask tnum"></div>
+    </button>
+    <button class="skill-slot" data-skill="3" data-key="R" data-cd="12.0" data-name="极光审判">
+      <span class="skill-key">R</span><span class="skill-ico">⚡</span><div class="skill-cd-mask tnum"></div>
+    </button>
+  </section>
+</main>
+
+<!-- ==================== SHARED OVERLAYS ==================== -->
+<div id="tooltip" class="glass"></div>
+<div id="drag-ghost" class="glass"></div>
+<div id="toast-stack"></div>
+
+<!-- Compact Bottom-Left Floating Pill -->
+<div id="switcher-pill" class="glass">
+  <div class="pill-seg">
+    <button class="pill-btn active" id="mode-desktop">桌面外壳</button>
+    <button class="pill-btn" id="mode-game">游戏 HUD</button>
+  </div>
+  <div class="pill-seg">
+    <button class="pill-btn active" id="theme-dark">深色</button>
+    <button class="pill-btn" id="theme-light">浅色</button>
+  </div>
+  <button class="pill-btn" id="btn-tuning" title="交互参数与状态演练">⚙ 调参</button>
+</div>
+
+<!-- Collapsible Tuning & Seven-State Drawer (Closed by Default) -->
+<div id="tuning-drawer" class="glass">
+  <div class="drawer-row">
+    <div class="drawer-label"><span>悬停防误触延迟</span><span class="tnum" id="val-hover">160 ms</span></div>
+    <input type="range" id="rng-hover" min="0" max="400" step="20" value="160" />
+  </div>
+  <div class="drawer-row">
+    <div class="drawer-label"><span>移出防抖延迟</span><span class="tnum" id="val-leave">380 ms</span></div>
+    <input type="range" id="rng-leave" min="100" max="800" step="20" value="380" />
+  </div>
+  <div class="drawer-actions">
+    <button class="hud-btn" id="btn-toggle-loading">预览加载骨架态</button>
+    <button class="hud-btn" id="btn-trigger-error">触发异常重试</button>
+  </div>
+</div>
 
 <script>
-  // === 1. Physics & Mode State ===
-  let springK = 320, springC = 26;
-  let isGameMode = false;
+(() => {
+  const root = document.documentElement;
+  const state = {
+    mode: 'desktop',
+    theme: 'dark',
+    hoverIntentMs: 160,
+    leaveDebounceMs: 380,
+    islandExpanded: false,
+    shelfFiles: ['NovaUI_v06_Release_Notes_VeryLongFileName.md'],
+    ctxIndex: -1,
+    hp: 780, maxHp: 1000, mp: 340, maxMp: 400,
+    invTab: 'all',
+    focusedSlot: 0,
+    pickedSlot: -1,
+    loadingSkeleton: false,
+    equippedWeapon: { name: '玄铁长剑', atk: 120, crit: 8 },
+    slots: Array(24).fill(null)
+  };
 
-  const cppSpec = document.getElementById('cpp-spec');
-  function updateSpec() {
-    cppSpec.textContent =
-`// NovaUI RFC-004 C++20 Mapping
-SpringSpec{ .stiffness = ${springK}.0f, .damping = ${springC}.0f };
-HoverIntent{ .enterMs = 160, .leaveMs = 380 };
-ExecutionMode::${isGameMode ? 'GameEmbedded // 120Hz Zero-Alloc' : 'DesktopShell // 0fps Idle'}`;
+  // Seed 4 items into 24-slot inventory
+  state.slots[0] = { id: 'w1', name: '霜陨圣剑', type: 'equip', rarity: 'legend', ico: '🗡️', qty: 1, atk: 168, crit: 14, desc: '凝结极地寒霜的传世长剑' };
+  state.slots[1] = { id: 'a1', name: '影织轻甲', type: 'equip', rarity: 'epic', ico: '🧥', qty: 1, atk: 105, crit: 12, desc: '提升闪避与暴击的暗影战袍' };
+  state.slots[2] = { id: 'r1', name: '星辉指环', type: 'equip', rarity: 'rare', ico: '💍', qty: 1, atk: 132, crit: 6, desc: '镶嵌星辰碎片的法力戒指' };
+  state.slots[3] = { id: 'p1', name: '生命药剂', type: 'consumable', rarity: 'common', ico: '🧪', qty: 5, heal: 220, desc: '饮用后立即恢复 220 点生命值' };
+
+  /* ==================== CLOCK (Real Live Time, tabular-nums) ==================== */
+  const clockEl = document.getElementById('island-clock');
+  function updateClock() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    clockEl.textContent = `${hh}:${mm}`;
   }
-  document.getElementById('sl-k').oninput = e => { springK = +e.target.value; document.getElementById('val-k').textContent = springK; updateSpec(); };
-  document.getElementById('sl-c').oninput = e => { springC = +e.target.value; document.getElementById('val-c').textContent = springC; updateSpec(); };
-  document.getElementById('btn-theme').onclick = () => document.body.classList.toggle('light');
+  updateClock();
+  setInterval(updateClock, 10000);
 
-  const btnDesktop = document.getElementById('btn-desktop');
-  const btnGame = document.getElementById('btn-game');
-  function setMode(game) {
-    isGameMode = game;
-    document.body.classList.toggle('game-mode', game);
-    btnDesktop.classList.toggle('active', !game);
-    btnGame.classList.toggle('active', game);
-    document.getElementById('eng-sched').textContent = game ? '120Hz 驱动' : '0fps 休眠';
-    document.getElementById('eng-ren').textContent = game ? 'D3D12 SDF' : 'D2D/DComp';
-    updateSpec();
+  /* ==================== TOAST STACK (Max 3, 3s Auto, Hover Pause) ==================== */
+  const toastStack = document.getElementById('toast-stack');
+  function showToast(msg, opts = {}) {
+    while (toastStack.children.length >= 3) toastStack.firstChild.remove();
+    const el = document.createElement('div');
+    el.className = 'toast glass' + (opts.error ? ' error' : '');
+    const txt = document.createElement('span');
+    txt.textContent = msg;
+    el.appendChild(txt);
+    if (opts.actionLabel && opts.onAction) {
+      const btn = document.createElement('button');
+      btn.className = 'toast-btn';
+      btn.textContent = opts.actionLabel;
+      btn.onclick = () => { opts.onAction(); el.remove(); };
+      el.appendChild(btn);
+    }
+    toastStack.appendChild(el);
+    let timer = null;
+    const startTimer = () => { timer = setTimeout(() => el.remove(), opts.duration || 3000); };
+    el.addEventListener('mouseenter', () => clearTimeout(timer));
+    el.addEventListener('mouseleave', startTimer);
+    startTimer();
   }
-  btnDesktop.onclick = () => setMode(false);
-  btnGame.onclick = () => setMode(true);
-  updateSpec();
 
-  // === 2. Dynamic Island 160ms Hover Intent + 120fps Spring Physics ===
+  /* ==================== TOOLTIP (450ms Delay + 4-Edge Flip) ==================== */
+  const tooltipEl = document.getElementById('tooltip');
+  let ttTimer = null;
+  function showTooltipAt(html, x, y) {
+    tooltipEl.innerHTML = html;
+    tooltipEl.classList.add('show');
+    const r = tooltipEl.getBoundingClientRect();
+    let left = x + 14, top = y + 14;
+    if (left + r.width > window.innerWidth - 12) left = x - r.width - 14;
+    if (top + r.height > window.innerHeight - 12) top = y - r.height - 14;
+    tooltipEl.style.left = Math.max(12, left) + 'px';
+    tooltipEl.style.top = Math.max(12, top) + 'px';
+  }
+  function hideTooltip() { clearTimeout(ttTimer); tooltipEl.classList.remove('show'); }
+
+  /* ==================== DYNAMIC ISLAND (Dynamic ScrollHeight) ==================== */
   const island = document.getElementById('island');
-  const intentPill = document.getElementById('intent-pill');
-  let islandExpanded = false, enterTimer = null, leaveTimer = null;
-  let curW = 210, velW = 0, tgtW = 210;
-  let curH = 36, velH = 0, tgtH = 36;
+  const shelfEl = document.getElementById('island-shelf');
+  const clearShelfBtn = document.getElementById('btn-clear-shelf');
+  const pillText = document.getElementById('island-pill-text');
+  let hoverTimer = null, leaveTimer = null;
 
-  function showIntent(msg) {
-    intentPill.textContent = msg;
-    intentPill.classList.add('show');
-    clearTimeout(intentPill._t);
-    intentPill._t = setTimeout(() => intentPill.classList.remove('show'), 1100);
+  function renderShelf() {
+    shelfEl.innerHTML = '';
+    clearShelfBtn.disabled = state.shelfFiles.length === 0;
+    pillText.textContent = state.shelfFiles.length ? `暂存 ${state.shelfFiles.length} 项` : '已就绪';
+    if (!state.shelfFiles.length) {
+      shelfEl.innerHTML = '<div class="shelf-empty">拖拽桌面文件至此暂存</div>';
+    } else {
+      state.shelfFiles.forEach((f, idx) => {
+        const row = document.createElement('div');
+        row.className = 'shelf-item';
+        row.innerHTML = `<span class="shelf-name" title="${f}">📎 ${f}</span>`;
+        const rm = document.createElement('button');
+        rm.className = 'btn-text'; rm.textContent = '移除';
+        rm.onclick = (e) => { e.stopPropagation(); state.shelfFiles.splice(idx, 1); renderShelf(); };
+        row.appendChild(rm);
+        shelfEl.appendChild(row);
+      });
+    }
+    if (state.islandExpanded) syncIslandHeight();
   }
-  function setIslandExpanded(exp) {
-    islandExpanded = exp;
-    island.classList.toggle('expanded', exp);
-    tgtW = exp ? 420 : 210;
-    tgtH = exp ? 114 : 36;
+
+  function syncIslandHeight() {
+    island.style.width = '348px';
+    void island.offsetWidth;
+    const expandedContent = document.getElementById('island-expanded');
+    const targetH = 38 + expandedContent.scrollHeight + 4;
+    island.style.height = targetH + 'px';
   }
+
+  function setIslandExpanded(open) {
+    state.islandExpanded = open;
+    island.classList.toggle('expanded', open);
+    if (open) { syncIslandHeight(); }
+    else { island.style.width = '216px'; island.style.height = '38px'; }
+  }
+
   island.addEventListener('mouseenter', () => {
     clearTimeout(leaveTimer);
-    if (islandExpanded) return;
-    enterTimer = setTimeout(() => { setIslandExpanded(true); showIntent('停留 >160ms · 弹簧展开'); }, 160);
+    if (!state.islandExpanded) {
+      hoverTimer = setTimeout(() => setIslandExpanded(true), state.hoverIntentMs);
+    }
   });
   island.addEventListener('mouseleave', () => {
-    if (enterTimer && !islandExpanded) {
-      clearTimeout(enterTimer); enterTimer = null;
-      showIntent('快速划过 (<160ms) · 忽略防误触');
+    clearTimeout(hoverTimer);
+    if (state.islandExpanded) {
+      leaveTimer = setTimeout(() => setIslandExpanded(false), state.leaveDebounceMs);
+    }
+  });
+
+  clearShelfBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const backup = [...state.shelfFiles];
+    state.shelfFiles = [];
+    renderShelf();
+    showToast(`已清空 ${backup.length} 个暂存文件`, {
+      actionLabel: '撤销',
+      onAction: () => { state.shelfFiles = backup; renderShelf(); }
+    });
+  });
+
+  /* ==================== DOCK (450ms Tooltip + Bounce) ==================== */
+  document.querySelectorAll('.dock-btn').forEach(btn => {
+    btn.addEventListener('mouseenter', (e) => {
+      clearTimeout(ttTimer);
+      ttTimer = setTimeout(() => {
+        const rect = btn.getBoundingClientRect();
+        showTooltipAt(`<div class="tt-title" style="margin:0">${btn.dataset.tip}</div>`, rect.left, rect.top - 44);
+      }, 450);
+    });
+    btn.addEventListener('mouseleave', hideTooltip);
+    btn.addEventListener('click', () => {
+      btn.classList.remove('bouncing');
+      void btn.offsetWidth;
+      btn.classList.add('bouncing');
+      showToast(`已启动「${btn.dataset.app}」（前台焦点未受干扰）`);
+    });
+  });
+
+  /* ==================== 4-ZONE CONTEXT MENU ==================== */
+  const ctxMenu = document.getElementById('ctx-menu');
+  const ctxItems = () => Array.from(ctxMenu.querySelectorAll('.ctx-item:not(:disabled)'));
+
+  function openCtxMenu(x, y) {
+    ctxMenu.classList.add('open');
+    state.ctxIndex = -1;
+    updateCtxHighlight();
+    const r = ctxMenu.getBoundingClientRect();
+    let lx = x, ly = y;
+    if (lx + r.width > window.innerWidth - 12) lx = window.innerWidth - r.width - 12;
+    if (ly + r.height > window.innerHeight - 12) ly = window.innerHeight - r.height - 12;
+    ctxMenu.style.left = Math.max(12, lx) + 'px';
+    ctxMenu.style.top = Math.max(12, ly) + 'px';
+  }
+  function closeCtxMenu() { ctxMenu.classList.remove('open'); state.ctxIndex = -1; updateCtxHighlight(); }
+  function updateCtxHighlight() {
+    ctxMenu.querySelectorAll('.ctx-item').forEach(el => el.classList.remove('kb-active'));
+    const list = ctxItems();
+    if (state.ctxIndex >= 0 && list[state.ctxIndex]) list[state.ctxIndex].classList.add('kb-active');
+  }
+  function execCtxAction(act) {
+    closeCtxMenu();
+    if (act === 'trash') {
+      showToast('已将所选项目移到回收站', {
+        actionLabel: '撤销',
+        onAction: () => showToast('已从回收站还原项目')
+      });
+    } else if (act === 'git') {
+      showToast('已在当前目录启动 Git Bash');
+    } else if (act === 'code') {
+      showToast('已通过 VS Code 打开工作区');
+    } else if (act === 'copy') {
+      showToast('已复制路径到剪贴板');
+    } else if (act === 'open') {
+      showToast('已打开所选文件');
+    } else if (act === 'refresh') {
+      showToast('桌面视图已刷新');
+    }
+  }
+
+  document.getElementById('desktop-stage').addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openCtxMenu(e.clientX, e.clientY);
+  });
+  ctxMenu.querySelectorAll('.ctx-item').forEach(item => {
+    item.addEventListener('mouseenter', () => { state.ctxIndex = -1; updateCtxHighlight(); });
+    item.addEventListener('click', () => { if (!item.disabled) execCtxAction(item.dataset.act); });
+  });
+  window.addEventListener('mousedown', (e) => {
+    if (ctxMenu.classList.contains('open') && !ctxMenu.contains(e.target)) closeCtxMenu();
+  });
+
+  /* ==================== DESKTOP FILE DRAG -> DYNAMIC ISLAND ==================== */
+  const dragGhost = document.getElementById('drag-ghost');
+  let dragCtx = null;
+
+  function startPointerDrag(e, payload) {
+    dragCtx = { startX: e.clientX, startY: e.clientY, active: false, payload };
+  }
+
+  document.querySelectorAll('.desk-file').forEach(el => {
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      startPointerDrag(e, { kind: 'file', file: el.dataset.file, ico: el.dataset.ico });
+    });
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!dragCtx) return;
+    const dist = Math.hypot(e.clientX - dragCtx.startX, e.clientY - dragCtx.startY);
+    if (!dragCtx.active && dist >= 4) {
+      dragCtx.active = true;
+      hideTooltip();
+      dragGhost.textContent = dragCtx.payload.kind === 'file'
+        ? `${dragCtx.payload.ico} ${dragCtx.payload.file}`
+        : `${dragCtx.payload.item.ico} ${dragCtx.payload.item.name}`;
+      dragGhost.style.display = 'block';
+    }
+    if (dragCtx.active) {
+      dragGhost.style.left = e.clientX + 'px';
+      dragGhost.style.top = e.clientY + 'px';
+      if (dragCtx.payload.kind === 'file') {
+        const ir = island.getBoundingClientRect();
+        const over = e.clientX >= ir.left - 24 && e.clientX <= ir.right + 24 && e.clientY >= ir.top - 12 && e.clientY <= ir.bottom + 40;
+        island.classList.toggle('drag-over', over);
+        if (over && !state.islandExpanded) setIslandExpanded(true);
+      }
+    }
+  });
+
+  function cancelDrag() {
+    if (!dragCtx) return;
+    dragCtx = null;
+    dragGhost.style.display = 'none';
+    island.classList.remove('drag-over');
+  }
+
+  window.addEventListener('mouseup', (e) => {
+    if (!dragCtx) return;
+    if (dragCtx.active) {
+      if (dragCtx.payload.kind === 'file') {
+        if (island.classList.contains('drag-over')) {
+          state.shelfFiles.unshift(dragCtx.payload.file);
+          renderShelf();
+          showToast(`已暂存至灵动岛：${dragCtx.payload.file}`);
+          setTimeout(() => setIslandExpanded(false), 1200);
+        }
+      } else if (dragCtx.payload.kind === 'slot') {
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.inv-slot');
+        if (target) {
+          const toIdx = Number(target.dataset.idx);
+          const fromIdx = dragCtx.payload.fromIdx;
+          if (toIdx !== fromIdx) {
+            [state.slots[fromIdx], state.slots[toIdx]] = [state.slots[toIdx], state.slots[fromIdx]];
+            state.focusedSlot = toIdx;
+            renderInventory();
+          }
+        }
+      }
+    }
+    cancelDrag();
+  });
+
+  /* ==================== GAME HUD: VITALS, 24-SLOT INVENTORY & RADIAL COOLDOWN ==================== */
+  const hpText = document.getElementById('hp-text');
+  const hpFill = document.getElementById('hp-fill');
+  const btnDmg = document.getElementById('btn-dmg');
+  const btnHeal = document.getElementById('btn-heal');
+
+  function renderVitals() {
+    hpText.textContent = `${state.hp} / ${state.maxHp}`;
+    hpFill.style.width = `${(state.hp / state.maxHp) * 100}%`;
+    btnDmg.disabled = state.hp <= 0;
+    btnHeal.disabled = state.hp >= state.maxHp;
+  }
+  btnDmg.onclick = () => { state.hp = Math.max(0, state.hp - 180); renderVitals(); };
+  btnHeal.onclick = () => { state.hp = Math.min(state.maxHp, state.hp + 180); renderVitals(); };
+
+  const invGrid = document.getElementById('inv-grid');
+  const invEmpty = document.getElementById('inv-empty');
+  const invTitle = document.getElementById('inv-title');
+
+  function useSlotItem(idx) {
+    const it = state.slots[idx];
+    if (!it) return;
+    if (it.type === 'consumable') {
+      if (state.hp >= state.maxHp) { showToast('生命值已满，无需饮用药剂'); return; }
+      state.hp = Math.min(state.maxHp, state.hp + it.heal);
+      it.qty -= 1;
+      showToast(`已饮用「${it.name}」，生命值 +${it.heal}`);
+      if (it.qty <= 0) state.slots[idx] = null;
+      renderVitals();
+      renderInventory();
+    } else {
+      state.equippedWeapon = { name: it.name, atk: it.atk, crit: it.crit };
+      showToast(`已装备「${it.name}」`);
+      renderInventory();
+    }
+  }
+
+  function buildItemTooltipHtml(it) {
+    const rarityColor = it.rarity === 'legend' ? 'var(--rarity-legend)' : it.rarity === 'epic' ? 'var(--rarity-epic)' : it.rarity === 'rare' ? 'var(--rarity-rare)' : 'var(--fg-primary)';
+    let body = `<div class="tt-title" style="color:${rarityColor}">${it.ico} ${it.name}</div><div class="tt-sub">${it.desc}</div>`;
+    if (it.type === 'equip') {
+      const dAtk = it.atk - state.equippedWeapon.atk;
+      const dCrit = it.crit - state.equippedWeapon.crit;
+      const fmt = (v, unit = '') => v >= 0 ? `<span class="tt-delta-pos tnum">+${v}${unit}</span>` : `<span class="tt-delta-neg tnum">${v}${unit}</span>`;
+      body += `<div class="tt-stat-row"><span>攻击力</span><span class="tnum">${it.atk} (${fmt(dAtk)})</span></div>`;
+      body += `<div class="tt-stat-row"><span>暴击率</span><span class="tnum">${it.crit}% (${fmt(dCrit, '%')})</span></div>`;
+      body += `<div class="tt-foot">对比当前已装备：${state.equippedWeapon.name}</div>`;
+    } else {
+      body += `<div class="tt-stat-row"><span>恢复生命</span><span class="tt-delta-pos tnum">+${it.heal}</span></div>`;
+      body += `<div class="tt-foot">双击或按 Enter 立即使用</div>`;
+    }
+    return body;
+  }
+
+  function renderInventory() {
+    const usedCount = state.slots.filter(Boolean).length;
+    invTitle.textContent = `行囊 · ${usedCount} / 24`;
+    document.querySelectorAll('.inv-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === state.invTab));
+
+    if (state.invTab === 'quest') {
+      invGrid.style.display = 'none';
+      invEmpty.classList.add('show');
       return;
     }
-    leaveTimer = setTimeout(() => setIslandExpanded(false), 380);
-  });
-
-  // Real HTML5 Drag & Drop Shelf
-  const shelfChips = document.getElementById('shelf-chips');
-  const shelfFiles = [];
-  function renderShelf() {
-    shelfChips.innerHTML = shelfFiles.length
-      ? shelfFiles.map(f => `<span class="shelf-chip">${f}</span>`).join('')
-      : '<span>把任意文件拖到这里暂存...</span>';
-  }
-  ['dragenter','dragover'].forEach(ev => island.addEventListener(ev, e => {
-    e.preventDefault(); island.classList.add('drop-active'); setIslandExpanded(true);
-  }));
-  island.addEventListener('dragleave', () => island.classList.remove('drop-active'));
-  island.addEventListener('drop', e => {
-    e.preventDefault(); island.classList.remove('drop-active');
-    const files = Array.from(e.dataTransfer.files || []);
-    files.forEach(f => shelfFiles.push(f.name));
-    if (!files.length) shelfFiles.push('dropped_item.lnk');
-    renderShelf();
-    showIntent(`已接管 ${files.length || 1} 个拖入文件`);
-  });
-  document.getElementById('btn-clear-shelf').onclick = e => { e.stopPropagation(); shelfFiles.length = 0; renderShelf(); };
-
-  // === 3. Desktop Right-Click Grouped Menu & Gaussian Fish-Eye Dock ===
-  const ctxMenu = document.getElementById('ctx-menu');
-  document.getElementById('desktop-stage').addEventListener('contextmenu', e => {
-    e.preventDefault();
-    ctxMenu.style.left = Math.min(e.clientX, window.innerWidth - 290) + 'px';
-    ctxMenu.style.top = Math.min(e.clientY, window.innerHeight - 250) + 'px';
-    ctxMenu.classList.add('open');
-  });
-  window.addEventListener('click', () => ctxMenu.classList.remove('open'));
-
-  const dock = document.getElementById('dock');
-  const dockItems = Array.from(dock.querySelectorAll('.dock-item'));
-  dock.addEventListener('mousemove', e => {
-    dockItems.forEach(item => {
-      const r = item.getBoundingClientRect();
-      const dist = e.clientX - (r.left + r.width / 2);
-      const scale = 1.0 + 0.42 * Math.exp(-(dist * dist) / (2 * 56 * 56));
-      item.style.transform = `scale(${scale.toFixed(3)}) translateY(${(-(scale - 1) * 14).toFixed(1)}px)`;
-    });
-  });
-  dock.addEventListener('mouseleave', () => dockItems.forEach(i => i.style.transform = 'scale(1) translateY(0)'));
-
-  // === 4. Game HUD: Spring Delayed HP Bar + 4x6 Drag Inventory + Skills ===
-  let hp = 840, maxHp = 1000, trailHp = 840;
-  const hpFill = document.getElementById('hp-fill'), hpTrail = document.getElementById('hp-trail'), hpText = document.getElementById('hp-text');
-  function setHp(v) { hp = Math.max(0, Math.min(maxHp, v)); hpText.textContent = `${hp} / ${maxHp}`; hpFill.style.width = `${(hp/maxHp)*100}%`; }
-  document.getElementById('btn-dmg').onclick = () => setHp(hp - 180);
-  document.getElementById('btn-heal').onclick = () => { setHp(hp + 220); trailHp = Math.max(trailHp, hp); };
-
-  const itemsData = [
-    { name: '星陨长剑', rarity: 'legend', qty: 1, stat: '攻击 +148 · 暴击 +18%' },
-    { name: '霜语护符', rarity: 'epic',   qty: 1, stat: '护甲 +65 · 冰抗 +30%' },
-    { name: '生命药剂', rarity: 'common', qty: 12, stat: '使用立即恢复 220 HP' },
-    { name: '灵力结晶', rarity: 'epic',   qty: 5, stat: '强化技能冷却 -12%' },
-  ];
-  const invGrid = document.getElementById('inv-grid');
-  const slots = Array.from({ length: 18 }, (_, i) => itemsData[i] || null);
-  let dragSrcIdx = -1, focusIdx = 0;
-
-  const tooltip = document.getElementById('tooltip');
-  function renderInventory() {
+    invGrid.style.display = 'grid';
+    invEmpty.classList.remove('show');
+    invGrid.classList.toggle('skeleton', state.loadingSkeleton);
     invGrid.innerHTML = '';
-    slots.forEach((it, idx) => {
-      const el = document.createElement('div');
-      el.className = 'inv-slot' + (it && it.rarity === 'epic' ? ' inv-rarity-epic' : it && it.rarity === 'legend' ? ' inv-rarity-legend' : '') + (idx === focusIdx ? ' focus-ring' : '');
-      el.draggable = !!it;
-      if (it) {
-        el.innerHTML = `<span style="font-size:11px;font-weight:600;text-align:center;">${it.name}</span><span class="inv-qty">×${it.qty}</span>`;
-      }
-      el.addEventListener('dragstart', () => { dragSrcIdx = idx; });
-      el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag-over'); });
-      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
-      el.addEventListener('drop', e => {
-        e.preventDefault(); el.classList.remove('drag-over');
-        if (dragSrcIdx >= 0 && dragSrcIdx !== idx) {
-          const tmp = slots[idx]; slots[idx] = slots[dragSrcIdx]; slots[dragSrcIdx] = tmp;
-          focusIdx = idx; renderInventory();
+
+    for (let i = 0; i < 24; i++) {
+      const it = state.slots[i];
+      const matchesTab = !it || state.invTab === 'all' || it.type === state.invTab;
+      const cell = document.createElement('div');
+      cell.className = 'inv-slot'
+        + (it && matchesTab ? ` r-${it.rarity}` : '')
+        + (i === state.focusedSlot ? ' kb-focus' : '')
+        + (i === state.pickedSlot ? ' picked' : '');
+      cell.dataset.idx = i;
+      cell.tabIndex = 0;
+
+      if (it && matchesTab) {
+        if (it.name === state.equippedWeapon.name) {
+          const b = document.createElement('span'); b.className = 'slot-badge'; cell.appendChild(b);
         }
-      });
-      el.addEventListener('mouseenter', e => {
-        if (!it) return;
-        tooltip.innerHTML = `<b>${it.name}</b><br/><span style="opacity:0.75">${it.stat}</span>`;
-        tooltip.style.left = (e.clientX + 14) + 'px'; tooltip.style.top = (e.clientY + 14) + 'px';
-        tooltip.classList.add('show');
-      });
-      el.addEventListener('mousemove', e => { tooltip.style.left = (e.clientX + 14) + 'px'; tooltip.style.top = (e.clientY + 14) + 'px'; });
-      el.addEventListener('mouseleave', () => tooltip.classList.remove('show'));
-      el.onclick = () => { focusIdx = idx; renderInventory(); };
-      invGrid.appendChild(el);
-    });
+        const ico = document.createElement('span'); ico.className = 'slot-ico'; ico.textContent = it.ico; cell.appendChild(ico);
+        if (it.qty > 1) {
+          const q = document.createElement('span'); q.className = 'slot-qty tnum'; q.textContent = it.qty; cell.appendChild(q);
+        }
+        cell.addEventListener('mouseenter', (e) => {
+          clearTimeout(ttTimer);
+          ttTimer = setTimeout(() => showTooltipAt(buildItemTooltipHtml(it), e.clientX, e.clientY), 450);
+        });
+        cell.addEventListener('mouseleave', hideTooltip);
+        cell.addEventListener('dblclick', () => useSlotItem(i));
+        cell.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return;
+          state.focusedSlot = i;
+          startPointerDrag(e, { kind: 'slot', fromIdx: i, item: it });
+        });
+      }
+      cell.addEventListener('click', () => { state.focusedSlot = i; renderInventory(); });
+      invGrid.appendChild(cell);
+    }
   }
+
+  document.querySelectorAll('.inv-tab').forEach(tab => {
+    tab.addEventListener('click', () => { state.invTab = tab.dataset.tab; renderInventory(); });
+  });
+
+  /* Radial Sweep Cooldown (requestAnimationFrame + conic-gradient) */
+  const skillStates = Array.from(document.querySelectorAll('.skill-slot')).map(el => ({
+    el, mask: el.querySelector('.skill-cd-mask'),
+    duration: parseFloat(el.dataset.cd), name: el.dataset.name,
+    endTime: 0
+  }));
+
+  function triggerSkill(idx) {
+    const s = skillStates[idx];
+    if (!s) return;
+    const now = performance.now();
+    if (s.endTime > now) return;
+    s.endTime = now + s.duration * 1000;
+    s.mask.style.display = 'flex';
+  }
+
+  skillStates.forEach((s, i) => s.el.addEventListener('click', () => triggerSkill(i)));
+
+  function tickCooldowns(now) {
+    skillStates.forEach(s => {
+      if (s.endTime > now) {
+        const rem = (s.endTime - now) / 1000;
+        const pct = (rem / s.duration) * 360;
+        s.mask.style.background = `conic-gradient(rgba(10,12,18,0.78) ${pct}deg, transparent ${pct}deg)`;
+        s.mask.textContent = rem.toFixed(1);
+      } else if (s.endTime !== 0) {
+        s.endTime = 0;
+        s.mask.style.display = 'none';
+      }
+    });
+    requestAnimationFrame(tickCooldowns);
+  }
+  requestAnimationFrame(tickCooldowns);
+
+  /* ==================== GLOBAL KEYBOARD & GAMEPAD FLOW ==================== */
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cancelDrag(); closeCtxMenu(); hideTooltip();
+      if (state.pickedSlot !== -1) { state.pickedSlot = -1; renderInventory(); showToast('已取消物品交换'); }
+      if (state.islandExpanded) setIslandExpanded(false);
+      return;
+    }
+    if (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.altKey) {
+      setTheme(state.theme === 'dark' ? 'light' : 'dark');
+      return;
+    }
+    if (state.mode === 'desktop' && ctxMenu.classList.contains('open')) {
+      const list = ctxItems();
+      if (e.key === 'ArrowDown') { e.preventDefault(); state.ctxIndex = (state.ctxIndex + 1) % list.length; updateCtxHighlight(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); state.ctxIndex = (state.ctxIndex - 1 + list.length) % list.length; updateCtxHighlight(); }
+      else if (e.key === 'Enter' && state.ctxIndex >= 0) { e.preventDefault(); execCtxAction(list[state.ctxIndex].dataset.act); }
+      return;
+    }
+    if (state.mode === 'game') {
+      const k = e.key.toLowerCase();
+      if (k === 'q') { triggerSkill(0); return; }
+      if (k === 'w') { triggerSkill(1); return; }
+      if (k === 'e') { triggerSkill(2); return; }
+      if (k === 'r') { triggerSkill(3); return; }
+      if (state.invTab !== 'quest') {
+        if (e.key === 'ArrowRight') { e.preventDefault(); state.focusedSlot = (state.focusedSlot + 1) % 24; renderInventory(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); state.focusedSlot = (state.focusedSlot + 23) % 24; renderInventory(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); state.focusedSlot = (state.focusedSlot + 6) % 24; renderInventory(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); state.focusedSlot = (state.focusedSlot + 18) % 24; renderInventory(); }
+        else if (e.key === ' ') {
+          e.preventDefault();
+          if (state.pickedSlot === -1) {
+            if (state.slots[state.focusedSlot]) { state.pickedSlot = state.focusedSlot; renderInventory(); }
+          } else {
+            [state.slots[state.pickedSlot], state.slots[state.focusedSlot]] = [state.slots[state.focusedSlot], state.slots[state.pickedSlot]];
+            state.pickedSlot = -1;
+            renderInventory();
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault(); useSlotItem(state.focusedSlot);
+        }
+      }
+    }
+  });
+
+  /* ==================== MODE, THEME & TUNING DRAWER ==================== */
+  function setMode(m) {
+    state.mode = m;
+    root.dataset.mode = m;
+    document.body.classList.toggle('mode-game', m === 'game');
+    document.getElementById('mode-desktop').classList.toggle('active', m === 'desktop');
+    document.getElementById('mode-game').classList.toggle('active', m === 'game');
+    closeCtxMenu(); hideTooltip();
+  }
+  function setTheme(t) {
+    state.theme = t;
+    root.dataset.theme = t;
+    document.getElementById('theme-dark').classList.toggle('active', t === 'dark');
+    document.getElementById('theme-light').classList.toggle('active', t === 'light');
+  }
+  document.getElementById('mode-desktop').onclick = () => setMode('desktop');
+  document.getElementById('mode-game').onclick = () => setMode('game');
+  document.getElementById('theme-dark').onclick = () => setTheme('dark');
+  document.getElementById('theme-light').onclick = () => setTheme('light');
+
+  const drawer = document.getElementById('tuning-drawer');
+  document.getElementById('btn-tuning').onclick = () => drawer.classList.toggle('open');
+  document.getElementById('rng-hover').oninput = (e) => {
+    state.hoverIntentMs = Number(e.target.value);
+    document.getElementById('val-hover').textContent = `${state.hoverIntentMs} ms`;
+  };
+  document.getElementById('rng-leave').oninput = (e) => {
+    state.leaveDebounceMs = Number(e.target.value);
+    document.getElementById('val-leave').textContent = `${state.leaveDebounceMs} ms`;
+  };
+  document.getElementById('btn-toggle-loading').onclick = () => {
+    state.loadingSkeleton = !state.loadingSkeleton;
+    if (state.mode !== 'game') setMode('game');
+    state.invTab = 'all';
+    renderInventory();
+  };
+  document.getElementById('btn-trigger-error').onclick = () => {
+    showToast('资源包校验失败，已自动回退占位纹理', {
+      error: true, duration: 5000, actionLabel: '重试',
+      onAction: () => showToast('资源重新挂载成功')
+    });
+  };
+
+  /* ==================== INIT & QUERY-PARAM STATE HOOKS (FOR VISUAL QA) ==================== */
+  renderShelf();
+  renderVitals();
   renderInventory();
 
-  // Skill Cooldown Trigger (1-4)
-  function triggerSkill(key) {
-    const slot = document.querySelector(`.skill-slot[data-key="${key}"]`);
-    if (!slot) return;
-    const cdEl = slot.querySelector('.skill-cd');
-    if (cdEl.classList.contains('active')) return;
-    let rem = +slot.dataset.cd;
-    cdEl.classList.add('active'); cdEl.textContent = rem + 's';
-    const iv = setInterval(() => {
-      rem -= 1;
-      if (rem <= 0) { clearInterval(iv); cdEl.classList.remove('active'); }
-      else cdEl.textContent = rem + 's';
-    }, 1000);
-  }
-  document.querySelectorAll('.skill-slot').forEach(s => s.onclick = () => triggerSkill(s.dataset.key));
-  window.addEventListener('keydown', e => {
-    if (!isGameMode) return;
-    if (['1','2','3','4'].includes(e.key)) triggerSkill(e.key);
-    if (e.key === 'ArrowRight') { focusIdx = (focusIdx + 1) % slots.length; renderInventory(); }
-    if (e.key === 'ArrowLeft')  { focusIdx = (focusIdx - 1 + slots.length) % slots.length; renderInventory(); }
-    if (e.key === 'ArrowDown')  { focusIdx = (focusIdx + 6) % slots.length; renderInventory(); }
-    if (e.key === 'ArrowUp')    { focusIdx = (focusIdx - 6 + slots.length) % slots.length; renderInventory(); }
-  });
-
-  // === 5. Unified 120fps Animation Engine Loop ===
-  let lastT = performance.now();
-  function tick(now) {
-    const dt = Math.min(0.033, (now - lastT) / 1000);
-    lastT = now;
-
-    // Sub-stepped spring physics for Dynamic Island
-    for (let s = 0; s < 4; s++) {
-      const h = dt / 4;
-      velW += (-springK * (curW - tgtW) - springC * velW) * h; curW += velW * h;
-      velH += (-springK * (curH - tgtH) - springC * velH) * h; curH += velH * h;
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('mode') === 'game') setMode('game');
+  if (qs.get('theme') === 'light') setTheme('light');
+  const initState = qs.get('state');
+  if (initState === 'menu' && state.mode === 'desktop') {
+    island.style.transition = 'none';
+    setIslandExpanded(true);
+    void island.offsetHeight;
+    island.style.transition = '';
+    openCtxMenu(580, 260);
+  } else if (initState === 'island' && state.mode === 'desktop') {
+    island.style.transition = 'none';
+    setIslandExpanded(true);
+    void island.offsetHeight;
+    island.style.transition = '';
+  } else if (initState === 'tooltip' && state.mode === 'game') {
+    triggerSkill(0);
+    triggerSkill(2);
+    const firstSlot = document.querySelector('.inv-slot');
+    if (firstSlot) {
+      const r = firstSlot.getBoundingClientRect();
+      showTooltipAt(buildItemTooltipHtml(state.slots[0]), r.right + 8, r.top);
     }
-    island.style.width = curW.toFixed(1) + 'px';
-    island.style.height = curH.toFixed(1) + 'px';
-
-    // Delayed white HP damage trail
-    if (trailHp > hp) {
-      trailHp += (hp - trailHp) * (1 - Math.exp(-4.5 * dt));
-      if (Math.abs(trailHp - hp) < 0.5) trailHp = hp;
-    } else {
-      trailHp = hp;
-    }
-    hpTrail.style.width = `${(trailHp / maxHp) * 100}%`;
-
-    requestAnimationFrame(tick);
+  } else if (initState === 'empty' && state.mode === 'game') {
+    state.invTab = 'quest';
+    renderInventory();
   }
-  requestAnimationFrame(tick);
+})();
 </script>
 </body>
 </html>

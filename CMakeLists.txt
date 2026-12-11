@@ -289,6 +289,15 @@ endif()
 # ============================================================================
 # Standalone Examples
 # ============================================================================
+if(NOVAUI_BUILD_EXAMPLES)
+    add_executable(game_hud_io_demo examples/game_hud_io_demo/main.cpp)
+    target_link_libraries(game_hud_io_demo PRIVATE
+        NovaUI::Core NovaUI::IO NovaUI::D3D12 NovaUI::Headless NovaUI::DevTools)
+    if(MSVC)
+        target_compile_options(game_hud_io_demo PRIVATE /utf-8 /W4)
+    endif()
+endif()
+
 if(NOVAUI_BUILD_EXAMPLES AND NOVAUI_BUILD_WIN32_D2D AND WIN32)
     add_executable(macos_menu_demo examples/macos_menu_demo/main.cpp)
     target_link_libraries(macos_menu_demo PRIVATE NovaUI::Win32D2D NovaUI::Core)

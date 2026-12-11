@@ -3,7 +3,7 @@
         <HStack Class="header-row">
             <Text Class="title-text" Text="NovaUI Studio" />
             <HStack Class="version-pill">
-                <Text Class="version-pill-text" Text="v0.5.0" />
+                <Text Class="version-pill-text" Text="v1.0.0" />
             </HStack>
         </HStack>
         <Text Class="subtitle-text" Text="声明式控件 · 父子级联样式 · 10,000 行虚拟化列表 · 热重载" />

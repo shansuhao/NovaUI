@@ -21,3 +21,4 @@
 | `FocusScope` | ~~`TabGroup`~~ | 焦点域容器（`Trap` 模态囚禁、`Restore` 关闭回溯、`GamepadDirectional` 手柄四向导航），保障桌面键盘流与游戏手柄/键鼠双模无缝导航。 |
 | `Shelf/Row Packing + Epoch Reset` | ~~`Skyline-BL + LRU`~~ | 动态字体与图标图集（Atlas）打包与回收策略：按行高分桶装箱，图集满时按帧代际（Epoch）整体清理重建，避免碎片化与单字形 LRU 抖动。 |
 | `No-Activate`（无焦点激活） | ~~`BackgroundWindow`~~ | 桌面灵动岛/悬浮浮层/右键菜单呼出时不抢占当前前台应用（IDE/浏览器/游戏）键盘输入焦点的原生窗口属性（Win32 `WS_EX_NOACTIVATE` + `WM_MOUSEACTIVATE -> MA_NOACTIVATE`）。 |
+| `DiagnosticsEngine` / `BuildProfile` | ~~`DebugPrintf` / `CrashHandler`~~ | 分级日志与异常捕获诊断底座：通过 `NOVAUI_BUILD_PROFILE` 支持 `Debug`（Trace + 弹窗）/ `Beta`（Info + Dump）/ `Release`（Warn + 本地日志）/ `Production`（编译期裁剪 + 仅落盘 `Error/Fatal` + 零弹窗）四档策略；热路径强制零抛异常 `Result<T>`，边界使用 `NovaException` + `ExceptionBoundary::Guard`，平台层通过 `Win32CrashGuard`（SEH + `std::set_terminate`）强刷日志与生成 MiniDump。 |

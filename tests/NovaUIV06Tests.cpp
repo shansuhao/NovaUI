@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "NovaUI3/AnimationEngine.h"
+#include "NovaUI3/Document.h"
 #include "NovaUI3/FrameArena.h"
 #include "NovaUI3/Primitives.h"
 #include "NovaUI3/Reactive.h"
@@ -347,6 +348,37 @@ static void Test_HeadlessBackend_And_DevToolsDormantZeroCost() {
     PASS_TEST();
 }
 
+// 11. Unified UIDocument: ElementHandle lifecycle + EventReply + BuildSnapshot + Malformed XML ExceptionBoundary
+static void Test_UnifiedDocument_Handle_EventReply_And_RenderSnapshot() {
+    UIDocument doc;
+    CHECK(!doc.LoadViewFromString("<UnclosedTag>"), "malformed XML must fail safely via ExceptionBoundary");
+
+    CHECK(doc.LoadStyleSheetFromString(".card { width: 200px; height: 48px; background: #1E2028; }"), "load nss");
+    CHECK(doc.LoadViewFromString(R"(<Box Id="root" Class="card" Interactive="true"><Text Id="t1" Text="NovaUI 统一重构" /></Box>)"), "load nxml");
+
+    auto root = doc.Root();
+    auto txt  = root->FindById("t1");
+    CHECK(root && txt && root->handle.Valid() && txt->handle.Valid(), "all mounted elements must hold valid ElementHandle");
+    CHECK(doc.HandleRegistry().ActiveCount() == 2, "2 active handles registered");
+
+    EventReply moveReply = doc.DispatchMouseMove(10.0f, 10.0f);
+    CHECK(moveReply.consumed || !moveReply.capturePointer, "EventReply returned cleanly");
+
+    auto& snap = doc.BuildSnapshot(0, ViewportMetrics{});
+    HeadlessSnapshotConsumer consumer;
+    auto stats = consumer.Consume(snap);
+    CHECK(stats.commandCount >= 2 && stats.textCommandCount == 1 && stats.totalUtf8Bytes > 0,
+          "UIDocument::BuildSnapshot must emit self-contained UTF-8 snapshot");
+
+    // Unmount root -> ElementHandles must auto-unregister (zero UAF!)
+    ElementHandle oldTxtHandle = txt->handle;
+    txt.reset();
+    root.reset();
+    CHECK(doc.LoadViewFromString(R"(<Box Id="empty" />)"), "replace root");
+    CHECK(!doc.HandleRegistry().IsAlive(oldTxtHandle), "unmounted element handle must be dead");
+    PASS_TEST();
+}
+
 int main() {
     Test_ElementHandle_AntiUAF_And_GenerationBump();
     Test_DirtyFlags_And_ViewportMetrics();
@@ -358,6 +390,7 @@ int main() {
     Test_AnimationEngine_PaintOnlySplit_And_0fpsIdleSleep();
     Test_AnimationEngine_DeadHandle_DtClamp_ReducedMotion();
     Test_HeadlessBackend_And_DevToolsDormantZeroCost();
+    Test_UnifiedDocument_Handle_EventReply_And_RenderSnapshot();
 
     std::cout << "\nNovaUI v0.6.0 Tests: " << g_passed << " passed, " << g_failed << " failed.\n";
     return g_failed == 0 ? 0 : 1;

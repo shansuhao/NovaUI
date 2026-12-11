@@ -11,6 +11,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(NOVAUI_BUILD_WIN32_D2D "Build the Win32 Direct2D 1.3 + DirectComposition GPU backend" ${WIN32})
 option(NOVAUI_BUILD_TESTS     "Build NovaUI unit tests (CTest)" ON)
 option(NOVAUI_BUILD_EXAMPLES  "Build standalone example applications" ON)
+set(NOVAUI_BUILD_PROFILE "Auto" CACHE STRING "Diagnostic build profile: Auto|Debug|Beta|Release|Production")
+set_property(CACHE NOVAUI_BUILD_PROFILE PROPERTY STRINGS Auto Debug Beta Release Production)
 
 # Optional local pre-built C++ SDK Monorepo (falls back to FetchContent automatically if absent)
 set(CPP_SDK_REPO "" CACHE PATH "Optional path to local pre-built cpp-sdk-repo (e.g. D:/Tools/cpp-sdk-repo)")
@@ -76,6 +78,7 @@ endif()
 # Strictly ZERO <Windows.h>, ZERO D2D, ZERO D3D12 — Desktop & Game UI Ready
 # ============================================================================
 add_library(NovaUICore STATIC
+    core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
     core/src/AnimationEngine.cpp
@@ -94,6 +97,22 @@ target_link_libraries(NovaUICore PUBLIC
     pugixml::pugixml
     yoga::yogacore
 )
+if(NOVAUI_BUILD_PROFILE STREQUAL "Debug")
+    target_compile_definitions(NovaUICore PUBLIC NOVAUI_ACTIVE_PROFILE=0)
+elseif(NOVAUI_BUILD_PROFILE STREQUAL "Beta")
+    target_compile_definitions(NovaUICore PUBLIC NOVAUI_ACTIVE_PROFILE=1)
+elseif(NOVAUI_BUILD_PROFILE STREQUAL "Release")
+    target_compile_definitions(NovaUICore PUBLIC NOVAUI_ACTIVE_PROFILE=2)
+elseif(NOVAUI_BUILD_PROFILE STREQUAL "Production")
+    target_compile_definitions(NovaUICore PUBLIC NOVAUI_ACTIVE_PROFILE=3)
+else()
+    target_compile_definitions(NovaUICore PUBLIC
+        $<$<CONFIG:Debug>:NOVAUI_ACTIVE_PROFILE=0>
+        $<$<CONFIG:RelWithDebInfo>:NOVAUI_ACTIVE_PROFILE=1>
+        $<$<CONFIG:Release>:NOVAUI_ACTIVE_PROFILE=2>
+        $<$<CONFIG:MinSizeRel>:NOVAUI_ACTIVE_PROFILE=3>
+    )
+endif()
 if(MSVC)
     target_compile_options(NovaUICore PRIVATE /utf-8 /W4)
 else()
@@ -105,6 +124,7 @@ endif()
 # ============================================================================
 if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
     add_library(NovaUIWin32D2D STATIC
+        backends/win32-d2d/src/Win32Diagnostics.cpp
         backends/win32-d2d/src/VectorIconLibrary.cpp
         backends/win32-d2d/src/D2DRenderBackend.cpp
         backends/win32-d2d/src/PopupWindowHost.cpp
@@ -202,6 +222,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIV06Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIV06Tests COMMAND NovaUIV06Tests)
+
+    add_executable(NovaUIDiagnosticsTests tests/NovaUIDiagnosticsTests.cpp)
+    target_link_libraries(NovaUIDiagnosticsTests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIDiagnosticsTests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIDiagnosticsTests COMMAND NovaUIDiagnosticsTests)
 endif()
 
 # ============================================================================

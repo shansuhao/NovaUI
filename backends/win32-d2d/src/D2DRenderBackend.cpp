@@ -680,4 +680,123 @@ bool D2DRenderBackend::CaptureToPng(
     return ok;
 }
 
+// ============================================================================
+// v0.6.5 Unified UTF-8 ITextEngine & RenderSnapshot Implementation
+// ============================================================================
+Vec2 D2DRenderBackend::MeasureTextUtf8(std::string_view utf8, const TextStyleDesc& style, float maxWidth) {
+    if (!m_dwriteFactory || utf8.empty()) return Vec2{0.0f, style.fontSize * 1.35f};
+
+    wchar_t stackBuf[256];
+    const int needed = ::MultiByteToWideChar(
+        CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+    if (needed <= 0) return Vec2{0.0f, style.fontSize * 1.35f};
+
+    std::wstring heapBuf;
+    const wchar_t* widePtr = stackBuf;
+    if (needed < 256) {
+        ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), stackBuf, 256);
+    } else {
+        heapBuf.resize(static_cast<std::size_t>(needed));
+        ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), heapBuf.data(), needed);
+        widePtr = heapBuf.c_str();
+    }
+
+    auto fmt = GetOrCreateTextFormat(Utf8ToWide(style.fontFamily), style.fontSize, style.weight, style.align);
+    if (!fmt) return Vec2{0.0f, style.fontSize * 1.35f};
+
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(m_dwriteFactory->CreateTextLayout(
+            widePtr, static_cast<UINT32>(needed), fmt.Get(), maxWidth, 10000.0f, &layout))) {
+        return Vec2{0.0f, style.fontSize * 1.35f};
+    }
+    DWRITE_TEXT_METRICS tm{};
+    if (FAILED(layout->GetMetrics(&tm))) return Vec2{0.0f, style.fontSize * 1.35f};
+    return Vec2{tm.widthIncludingTrailingWhitespace, tm.height};
+}
+
+TextLayoutHandle D2DRenderBackend::CreateOrCacheLayout(
+    std::string_view utf8, const TextStyleDesc& style, float maxWidth, float maxHeight) {
+    if (!m_dwriteFactory) return {};
+    const std::wstring wide = Utf8ToWide(utf8);
+    auto fmt = GetOrCreateTextFormat(Utf8ToWide(style.fontFamily), style.fontSize, style.weight, style.align);
+    if (!fmt) return {};
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(m_dwriteFactory->CreateTextLayout(
+            wide.c_str(), static_cast<UINT32>(wide.size()), fmt.Get(), maxWidth, maxHeight, &layout))) {
+        return {};
+    }
+    const std::uint64_t id = m_nextLayoutId++;
+    m_textLayoutCache.emplace(id, std::move(layout));
+    return TextLayoutHandle{id};
+}
+
+std::uint32_t D2DRenderBackend::HitTestPoint(TextLayoutHandle handle, float localX, float localY) {
+    auto it = m_textLayoutCache.find(handle.id);
+    if (it == m_textLayoutCache.end() || !it->second) return 0u;
+    BOOL isTrailing = FALSE, isInside = FALSE;
+    DWRITE_HIT_TEST_METRICS htm{};
+    if (FAILED(it->second->HitTestPoint(localX, localY, &isTrailing, &isInside, &htm))) return 0u;
+    return htm.textPosition + (isTrailing ? 1u : 0u);
+}
+
+Rect D2DRenderBackend::GetCaretRect(TextLayoutHandle handle, std::uint32_t utf8ByteOffset) {
+    auto it = m_textLayoutCache.find(handle.id);
+    if (it == m_textLayoutCache.end() || !it->second) return {};
+    FLOAT x = 0.0f, y = 0.0f;
+    DWRITE_HIT_TEST_METRICS htm{};
+    if (FAILED(it->second->HitTestTextPosition(utf8ByteOffset, FALSE, &x, &y, &htm))) return {};
+    return Rect{x, y, 1.5f, htm.height};
+}
+
+void D2DRenderBackend::ReleaseTextLayout(TextLayoutHandle handle) {
+    m_textLayoutCache.erase(handle.id);
+}
+
+void D2DRenderBackend::ReleaseTexture(TextureHandle /*handle*/) {
+    // D2D bitmap cache uses string keys; texture handles reserved for v0.9 D3D12 SRV heap
+}
+
+bool D2DRenderBackend::SubmitSnapshot(const RenderSnapshot& snapshot, const ViewportMetrics& metrics) {
+    if (!m_d2dContext || !m_swapChain || !m_targetBitmap) return false;
+    m_d2dContext->SetTarget(m_targetBitmap.Get());
+    m_d2dContext->SetDpi(96.0f * metrics.dpiScale, 96.0f * metrics.dpiScale);
+    m_d2dContext->BeginDraw();
+    m_d2dContext->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+
+    snapshot.ForEach([&](const SnapshotCmd& c) {
+        if (c.kind == SnapshotCmdKind::RoundedRect) {
+            const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(
+                D2D1::RectF(c.rect.x, c.rect.y, c.rect.x + c.rect.w, c.rect.y + c.rect.h), c.radius, c.radius);
+            if (c.fill.a > 0) {
+                ComPtr<ID2D1SolidColorBrush> br;
+                if (SUCCEEDED(m_d2dContext->CreateSolidColorBrush(
+                        D2D1::ColorF(c.fill.r / 255.0f, c.fill.g / 255.0f, c.fill.b / 255.0f, c.fill.a / 255.0f), &br))) {
+                    m_d2dContext->FillRoundedRectangle(rr, br.Get());
+                }
+            }
+            if (c.borderWidth > 0.0f && c.borderColor.a > 0) {
+                ComPtr<ID2D1SolidColorBrush> br;
+                if (SUCCEEDED(m_d2dContext->CreateSolidColorBrush(
+                        D2D1::ColorF(c.borderColor.r / 255.0f, c.borderColor.g / 255.0f, c.borderColor.b / 255.0f, c.borderColor.a / 255.0f), &br))) {
+                    m_d2dContext->DrawRoundedRectangle(rr, br.Get(), c.borderWidth);
+                }
+            }
+        } else if (c.kind == SnapshotCmdKind::TextUtf8 && !c.utf8Text.empty()) {
+            const std::wstring wide = Utf8ToWide(c.utf8Text);
+            if (auto fmt = GetOrCreateTextFormat(L"Segoe UI Variable", c.fontSize, FontWeight::Regular, TextAlign::Left)) {
+                ComPtr<ID2D1SolidColorBrush> br;
+                if (SUCCEEDED(m_d2dContext->CreateSolidColorBrush(
+                        D2D1::ColorF(c.textColor.r / 255.0f, c.textColor.g / 255.0f, c.textColor.b / 255.0f, c.textColor.a / 255.0f), &br))) {
+                    m_d2dContext->DrawTextW(
+                        wide.c_str(), static_cast<UINT32>(wide.size()), fmt.Get(),
+                        D2D1::RectF(c.rect.x, c.rect.y, c.rect.x + c.rect.w, c.rect.y + c.rect.h), br.Get());
+                }
+            }
+        }
+    });
+
+    if (FAILED(m_d2dContext->EndDraw())) return false;
+    return SUCCEEDED(m_swapChain->Present(1, 0));
+}
+
 } // namespace novaui3::win32

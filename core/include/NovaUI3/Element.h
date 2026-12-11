@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <vector>
 #include "NovaUI3/Animator.h"
+#include "NovaUI3/FrameArena.h"
+#include "NovaUI3/Primitives.h"
 #include "NovaUI3/Reactive.h"
 #include "NovaUI3/RenderBackend.h"
 #include "NovaUI3/StyleSheet.h"
@@ -46,7 +48,9 @@ public:
     UIElement(const UIElement&) = delete;
     UIElement& operator=(const UIElement&) = delete;
 
-    // Identity & classes
+    // Identity, generational handle & dirty tracking (v0.6.5 unified core)
+    ElementHandle handle{};
+    DirtyFlags dirtyFlags{DirtyFlags::Layout | DirtyFlags::Paint};
     std::string id;
     std::string tag;
     ElementType type{ElementType::Box};
@@ -140,8 +144,16 @@ public:
     // Hit testing (returns deepest visible interactive or matching element)
     [[nodiscard]] std::shared_ptr<UIElement> HitTest(float x, float y);
 
-    // Emit platform-agnostic GPU RenderCommandList
+    // Generational handle lifecycle & 3-tier dirty tracking (v0.6.5)
+    void AttachRegistry(ElementHandleRegistry* registry);
+    void MarkDirty(DirtyFlags flags) noexcept { dirtyFlags |= flags; }
+    void ClearDirtyFlags() noexcept { dirtyFlags = DirtyFlags::None; }
+
+    // Emit platform-agnostic GPU RenderCommandList (legacy v0.5 path)
     void Paint(RenderCommandList& out, const StyleSheet& sheet) const;
+
+    // Emit self-contained UTF-8 RenderSnapshot into ChunkedArena (v0.6.5 unified zero-alloc path)
+    void EmitSnapshot(RenderSnapshot& out, const StyleSheet& sheet) const;
 
     // Lookup by id
     [[nodiscard]] std::shared_ptr<UIElement> FindById(const std::string& targetId);
@@ -156,6 +168,7 @@ private:
         YGMeasureMode heightMode);
 
     YGNodeRef m_ygNode{nullptr};
+    ElementHandleRegistry* m_registry{nullptr};
     UIElement* m_parent{nullptr};
     std::vector<std::shared_ptr<UIElement>> m_children;
     Rect m_layoutRect{};

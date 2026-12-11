@@ -18,10 +18,25 @@ UIElement::UIElement(std::string t, ElementType et)
 
 UIElement::~UIElement() {
     m_subs.Clear();
+    if (m_registry && handle.Valid()) {
+        m_registry->Unregister(handle);
+        handle = ElementHandle{};
+    }
     if (m_ygNode) {
         YGNodeSetContext(m_ygNode, nullptr);
         YGNodeFree(m_ygNode);
         m_ygNode = nullptr;
+    }
+}
+
+void UIElement::AttachRegistry(ElementHandleRegistry* registry) {
+    if (m_registry && handle.Valid()) {
+        m_registry->Unregister(handle);
+        handle = ElementHandle{};
+    }
+    m_registry = registry;
+    if (m_registry) {
+        handle = m_registry->Register(this);
     }
 }
 
@@ -612,6 +627,77 @@ std::shared_ptr<UIElement> UIElement::FindById(const std::string& targetId) {
         if (auto found = c->FindById(targetId)) return found;
     }
     return nullptr;
+}
+
+void UIElement::EmitSnapshot(RenderSnapshot& out, const StyleSheet& sheet) const {
+    if (!visible) return;
+    const auto& s = resolvedStyle;
+    const bool hasTransform = (std::fabs(s.scale - 1.0f) > 0.0005f)
+        || (std::fabs(s.translateX) > 0.05f)
+        || (std::fabs(s.translateY) > 0.05f)
+        || (s.opacity < 0.999f);
+
+    if (hasTransform) {
+        SnapshotCmd tr{};
+        tr.kind      = SnapshotCmdKind::PushTransform;
+        tr.rect      = m_layoutRect;
+        tr.translate = Vec2{s.translateX, s.translateY};
+        tr.scale     = s.scale;
+        tr.opacity   = s.opacity;
+        out.Push(tr);
+    }
+
+    if (s.clipContent) {
+        SnapshotCmd clip{};
+        clip.kind   = SnapshotCmdKind::PushClip;
+        clip.rect   = m_layoutRect;
+        clip.radius = s.borderRadius;
+        out.Push(clip);
+    }
+
+    if (s.background.a > 0 || s.borderWidth > 0.0f) {
+        SnapshotCmd bg{};
+        bg.kind        = SnapshotCmdKind::RoundedRect;
+        bg.rect        = m_layoutRect;
+        bg.radius      = s.borderRadius;
+        bg.fill        = s.background;
+        bg.borderWidth = s.borderWidth;
+        bg.borderColor = s.borderColor;
+        out.Push(bg);
+    }
+
+    if (!text.empty()) {
+        SnapshotCmd txt{};
+        txt.kind      = SnapshotCmdKind::TextUtf8;
+        txt.rect      = m_layoutRect;
+        txt.textColor = s.color;
+        txt.fontSize  = s.fontSize;
+        const std::string utf8 = WideToUtf8(text);
+        txt.utf8Text  = utf8; // RenderSnapshot::Push copies into ChunkedArena!
+        out.Push(txt);
+    }
+
+    const bool isScrollable = (type == ElementType::ScrollView || type == ElementType::VirtualizingList);
+    for (const auto& c : m_children) {
+        if (isScrollable) {
+            const Rect cr = c->LayoutRect();
+            if (cr.y + cr.h < m_layoutRect.y - 2.0f || cr.y > m_layoutRect.y + m_layoutRect.h + 2.0f) {
+                continue;
+            }
+        }
+        c->EmitSnapshot(out, sheet);
+    }
+
+    if (s.clipContent) {
+        SnapshotCmd popClip{};
+        popClip.kind = SnapshotCmdKind::PopClip;
+        out.Push(popClip);
+    }
+    if (hasTransform) {
+        SnapshotCmd popTr{};
+        popTr.kind = SnapshotCmdKind::PopTransform;
+        out.Push(popTr);
+    }
 }
 
 } // namespace novaui3

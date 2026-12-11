@@ -11,6 +11,7 @@
 #include "NovaUI3BackendWin32/D2DRenderBackend.h"
 #include "NovaUI3BackendWin32/HotReloadWatcher.h"
 #include "NovaUI3BackendWin32/PopupWindowHost.h"
+#include "NovaUI3BackendWin32/Win32Diagnostics.h"
 
 namespace {
 
@@ -136,6 +137,8 @@ int wmain(int argc, wchar_t** argv) {
 
     const fs::path stylePath = ResolveStudioAsset(L"styles/studio.nss");
     const fs::path viewPath = ResolveStudioAsset(L"views/studio.nxml");
+    novaui3::win32::InitializeDefaultWin32Diagnostics(
+        fs::temp_directory_path() / "NovaUI" / "studio_showcase.log");
     if (!doc.LoadStyleSheetFromFile(stylePath) || !doc.LoadViewFromFile(viewPath)) {
         std::cerr << "[Studio] Failed to load studio assets.\n";
         CoUninitialize();

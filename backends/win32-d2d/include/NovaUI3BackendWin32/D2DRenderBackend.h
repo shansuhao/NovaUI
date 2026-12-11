@@ -11,6 +11,8 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include "NovaUI3/FrameArena.h"
+#include "NovaUI3/Primitives.h"
 #include "NovaUI3/RenderBackend.h"
 
 namespace novaui3::win32 {
@@ -23,7 +25,7 @@ namespace novaui3::win32 {
 //   - LunaSVG DPI-Aware Vector Icons + SHIL_JUMBO (256px) Native App Icon Cache
 //   - Headless Offscreen WIC PNG Capture for Automated Visual QA
 // ============================================================================
-class D2DRenderBackend final : public IRenderBackend {
+class D2DRenderBackend final : public IRenderBackend, public ITextEngine {
 public:
     D2DRenderBackend();
     ~D2DRenderBackend() override;
@@ -51,6 +53,18 @@ public:
         float viewportWidthDip,
         float viewportHeightDip,
         float dpiScale) override;
+
+    // ITextEngine UTF-8 overrides (v0.6.5 unified contract, stack-buffer zero-alloc conversion)
+    [[nodiscard]] Vec2 MeasureTextUtf8(std::string_view utf8, const TextStyleDesc& style, float maxWidth) override;
+    [[nodiscard]] TextLayoutHandle CreateOrCacheLayout(
+        std::string_view utf8, const TextStyleDesc& style, float maxWidth, float maxHeight) override;
+    [[nodiscard]] std::uint32_t HitTestPoint(TextLayoutHandle handle, float localX, float localY) override;
+    [[nodiscard]] Rect GetCaretRect(TextLayoutHandle handle, std::uint32_t utf8ByteOffset) override;
+
+    // Unified v0.6.5 RenderSnapshot submission & resource release
+    bool SubmitSnapshot(const RenderSnapshot& snapshot, const ViewportMetrics& metrics);
+    void ReleaseTextLayout(TextLayoutHandle handle);
+    void ReleaseTexture(TextureHandle handle);
 
     // Renders the command list offscreen (optionally over a macOS gradient backdrop) and saves PNG
     bool CaptureToPng(
@@ -98,6 +112,8 @@ private:
     // Caches
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<IDWriteTextFormat>> m_textFormatCache;
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Bitmap1>> m_iconBitmapCache;
+    std::uint64_t m_nextLayoutId{1};
+    std::unordered_map<std::uint64_t, Microsoft::WRL::ComPtr<IDWriteTextLayout>> m_textLayoutCache;
 };
 
 } // namespace novaui3::win32

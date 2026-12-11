@@ -6,7 +6,10 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "NovaUI3/AnimationEngine.h"
+#include "NovaUI3/Diagnostics.h"
 #include "NovaUI3/Element.h"
+#include "NovaUI3/FrameArena.h"
 #include "NovaUI3/Reactive.h"
 #include "NovaUI3/RenderBackend.h"
 #include "NovaUI3/StyleSheet.h"
@@ -25,7 +28,7 @@ struct ComponentDefinition {
 // ============================================================================
 class UIDocument {
 public:
-    UIDocument() = default;
+    UIDocument() : m_animEngine(&m_handleRegistry) {}
 
     // Register reusable <Component Name="..."> templates from XML files or strings
     bool LoadComponentLibraryFromFile(const std::filesystem::path& path);
@@ -46,10 +49,27 @@ public:
     bool LoadViewFromString(const std::string& xmlText);
     bool Reload();
 
-    // Layout, Update, Paint
+    // Layout, Update, Paint & Unified RenderSnapshot (v0.6.5)
     void Layout(float widthDip, float heightDip, IRenderBackend* backend);
     bool Update(float dt);
     void Paint(RenderCommandList& out) const;
+    RenderSnapshot& BuildSnapshot(std::uint64_t frameIndex, const ViewportMetrics& metrics);
+
+    // Unified v0.6.5 Subsystems
+    [[nodiscard]] ElementHandleRegistry& HandleRegistry() noexcept { return m_handleRegistry; }
+    [[nodiscard]] const ElementHandleRegistry& HandleRegistry() const noexcept { return m_handleRegistry; }
+    [[nodiscard]] AnimationEngine& Animations() noexcept { return m_animEngine; }
+    [[nodiscard]] const AnimationEngine& Animations() const noexcept { return m_animEngine; }
+    [[nodiscard]] FrameRingBuffer& FrameRing() noexcept { return m_frameRing; }
+
+    // Canonical EventReply input routing (v0.6.5)
+    EventReply DispatchMouseMove(float x, float y);
+    EventReply DispatchMouseDown(float x, float y, bool rightButton);
+    EventReply DispatchMouseUp(float x, float y, bool rightButton);
+    EventReply DispatchMouseWheel(float x, float y, float deltaY);
+    EventReply DispatchKeyDown(std::uint32_t vkCode, bool shiftDown = false, bool ctrlDown = false);
+    EventReply DispatchTextInput(wchar_t ch);
+    EventReply DispatchDropFiles(float x, float y, const std::vector<std::wstring>& paths);
 
     [[nodiscard]] bool NeedsRedraw() const noexcept { return m_dirty || HasActiveAnimations(); }
     void ClearDirty() noexcept { m_dirty = false; }
@@ -109,6 +129,9 @@ private:
 
     std::unordered_map<std::string, ComponentDefinition> m_components;
     StyleSheet m_styleSheet;
+    ElementHandleRegistry m_handleRegistry;
+    AnimationEngine m_animEngine;
+    FrameRingBuffer m_frameRing{3};
     std::shared_ptr<CommandRegistry> m_globalCommands;
     std::shared_ptr<SlotRegistry> m_slots;
     std::shared_ptr<ViewModel> m_viewModel;

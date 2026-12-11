@@ -130,49 +130,67 @@ void UIDocument::SetTheme(const std::string& themeName) {
 }
 
 bool UIDocument::LoadViewFromFile(const std::filesystem::path& path) {
-    m_viewPath = path;
-    std::ifstream ifs(path, std::ios::binary);
-    if (!ifs.is_open()) return false;
-    std::ostringstream oss;
-    oss << ifs.rdbuf();
-    return LoadViewFromString(oss.str());
+    return ExceptionBoundary::Guard([&]() -> bool {
+        m_viewPath = path;
+        std::ifstream ifs(path, std::ios::binary);
+        if (!ifs.is_open()) {
+            DiagnosticsEngine::Instance().ReportError(
+                NovaError::Make(ErrorCode::FileNotFound, ErrorCategory::ParseXml,
+                                "Failed to open .nxml view file: " + path.string()),
+                false);
+            return false;
+        }
+        std::ostringstream oss;
+        oss << ifs.rdbuf();
+        return LoadViewFromString(oss.str());
+    }, false, ErrorCategory::ParseXml);
 }
 
 bool UIDocument::LoadViewFromString(const std::string& xmlText) {
-    m_lastViewXml = xmlText;
-    pugi::xml_document doc;
-    if (!doc.load_string(xmlText.c_str())) return false;
+    return ExceptionBoundary::Guard([&]() -> bool {
+        m_lastViewXml = xmlText;
+        pugi::xml_document doc;
+        const auto parseRes = doc.load_string(xmlText.c_str());
+        if (!parseRes) {
+            DiagnosticsEngine::Instance().ReportError(
+                NovaError::Make(ErrorCode::ParseSyntaxError, ErrorCategory::ParseXml,
+                                std::string("XML parse error: ") + parseRes.description()),
+                false);
+            return false;
+        }
 
-    pugi::xml_node rootNode = doc.first_child();
-    if (!rootNode) return false;
+        pugi::xml_node rootNode = doc.first_child();
+        if (!rootNode) return false;
 
-    // Optional <View> wrapper with inline <Components> / <Style>
-    if (std::string_view(rootNode.name()) == "View") {
-        for (const auto& c : rootNode.children()) {
-            const std::string cname = c.name();
-            if (cname == "Component") {
-                LoadComponentLibraryFromString(SerializeNodeXml(c));
-            } else if (cname == "Style") {
-                m_styleSheet.LoadFromString(c.child_value());
-            } else {
-                rootNode = c;
-                break;
+        // Optional <View> wrapper with inline <Components> / <Style>
+        if (std::string_view(rootNode.name()) == "View") {
+            for (const auto& c : rootNode.children()) {
+                const std::string cname = c.name();
+                if (cname == "Component") {
+                    LoadComponentLibraryFromString(SerializeNodeXml(c));
+                } else if (cname == "Style") {
+                    m_styleSheet.LoadFromString(c.child_value());
+                } else {
+                    rootNode = c;
+                    break;
+                }
             }
         }
-    }
 
-    m_hovered.reset();
-    m_pressed.reset();
-    m_focused.reset();
+        m_hovered.reset();
+        m_pressed.reset();
+        m_focused.reset();
 
-    BuildContext ctx;
-    m_root = BuildNode(rootNode, ctx);
-    if (m_root) {
-        m_root->RefreshStyle(m_styleSheet, true);
-        m_layoutDirty = true;
-        m_dirty = true;
-    }
-    return static_cast<bool>(m_root);
+        BuildContext ctx;
+        m_root = BuildNode(rootNode, ctx);
+        if (m_root) {
+            m_root->RefreshStyle(m_styleSheet, true);
+            m_layoutDirty = true;
+            m_dirty = true;
+            NOVAUI_LOG_INFO(ErrorCategory::ParseXml, "Loaded .nxml view successfully");
+        }
+        return static_cast<bool>(m_root);
+    }, false, ErrorCategory::ParseXml);
 }
 
 bool UIDocument::Reload() {
@@ -453,6 +471,7 @@ std::shared_ptr<UIElement> UIDocument::BuildNode(const pugi::xml_node& node, con
 
     const ElementType et = TagToElementType(tagName);
     auto elem = std::make_shared<UIElement>(tagName, et);
+    elem->AttachRegistry(&m_handleRegistry);
 
     // Copy item data into params if present
     if (ctx.itemData) {
@@ -664,6 +683,14 @@ bool UIDocument::Update(float dt) {
     if (!m_root) return false;
     bool changed = m_root->TickAnimations(dt);
 
+    const auto animSummary = m_animEngine.Tick(dt);
+    if (animSummary.layoutAffectingUpdates > 0) {
+        m_layoutDirty = true;
+        changed = true;
+    } else if (animSummary.paintOnlyUpdates > 0) {
+        changed = true;
+    }
+
     // Native hover Tooltip delay (0.45s hover intent)
     if (auto hov = m_hovered.lock(); hov && !hov->tooltip.empty()) {
         if (!m_tooltipVisible) {
@@ -690,6 +717,14 @@ void UIDocument::Paint(RenderCommandList& out) const {
     if (m_tooltipVisible) {
         PaintTooltipOverlay(out);
     }
+}
+
+RenderSnapshot& UIDocument::BuildSnapshot(std::uint64_t frameIndex, const ViewportMetrics& metrics) {
+    auto& snap = m_frameRing.BeginFrame(frameIndex, metrics);
+    if (m_root) {
+        m_root->EmitSnapshot(snap, m_styleSheet);
+    }
+    return snap;
 }
 
 void UIDocument::PaintTooltipOverlay(RenderCommandList& out) const {
@@ -729,6 +764,7 @@ void UIDocument::PaintTooltipOverlay(RenderCommandList& out) const {
 }
 
 bool UIDocument::HasActiveAnimations() const noexcept {
+    if (!m_animEngine.IsIdle()) return true;
     if (auto hov = m_hovered.lock(); hov && !hov->tooltip.empty() && !m_tooltipVisible) {
         return true;
     }
@@ -1158,6 +1194,43 @@ bool UIDocument::OnDropFiles(float x, float y, const std::vector<std::wstring>& 
     DispatchEvent(target->shared_from_this(), target->onDrop);
     m_dirty = true;
     return true;
+}
+
+EventReply UIDocument::DispatchMouseMove(float x, float y) {
+    const bool redraw = OnMouseMove(x, y);
+    const bool hit = !m_hovered.expired() || !m_draggingSlider.expired();
+    return EventReply{hit || redraw, redraw, !m_draggingSlider.expired()};
+}
+
+EventReply UIDocument::DispatchMouseDown(float x, float y, bool rightButton) {
+    const bool redraw = OnMouseDown(x, y, rightButton);
+    const bool hit = !m_pressed.expired() || !m_focused.expired() || !m_draggingSlider.expired();
+    return EventReply{hit || redraw, redraw, !m_draggingSlider.expired()};
+}
+
+EventReply UIDocument::DispatchMouseUp(float x, float y, bool rightButton) {
+    const bool redraw = OnMouseUp(x, y, rightButton);
+    return EventReply{redraw, redraw, false};
+}
+
+EventReply UIDocument::DispatchMouseWheel(float x, float y, float deltaY) {
+    const bool redraw = OnMouseWheel(x, y, deltaY);
+    return EventReply{redraw, redraw, false};
+}
+
+EventReply UIDocument::DispatchKeyDown(std::uint32_t vkCode, bool shiftDown, bool ctrlDown) {
+    const bool redraw = OnKeyDown(vkCode, shiftDown, ctrlDown);
+    return EventReply{redraw || !m_focused.expired(), redraw, false};
+}
+
+EventReply UIDocument::DispatchTextInput(wchar_t ch) {
+    const bool redraw = OnTextInput(ch);
+    return EventReply{redraw || !m_focused.expired(), redraw, false};
+}
+
+EventReply UIDocument::DispatchDropFiles(float x, float y, const std::vector<std::wstring>& paths) {
+    const bool redraw = OnDropFiles(x, y, paths);
+    return EventReply{redraw, redraw, false};
 }
 
 } // namespace novaui3

@@ -2,7 +2,7 @@
 
 > **项目标识 (`slug`)**：`novaui`  
 > **代码仓库**：`E:\MyProject\NovaUI` / https://github.com/shansuhao/NovaUI （`Private` · MIT License）  
-> **当前版本**：`v0.5.0`（已构建通过，7/7 CTest PASS） → 下一里程碑 `v0.6.0`（核心内核底座与动画引擎）  
+> **当前版本**：**`v1.0.0`（正式版已落地，6 大 CMake Target · `/W4 /utf-8` 0 警告 · 6 组 38/38 CTest PASS）**  
 > **Gate 1 / Gate 2 三方独立复审状态**：**全部 `PASS`**（`arch-critic` **8.7/10** · `pm-critic` **9.0/10** · `ux-autopilot-auditor` **9.4/10** · 0 阻塞项）
 
 ---

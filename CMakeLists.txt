@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NovaUI VERSION 0.7.0 LANGUAGES CXX)
+project(NovaUI VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -85,6 +85,10 @@ add_library(NovaUICore STATIC
     core/src/FrameArena.cpp
     core/src/InputPipeline.cpp
     core/src/HitTestGrid.cpp
+    core/src/FocusScope.cpp
+    core/src/Controls.cpp
+    core/src/ShelfRowAtlas.cpp
+    core/src/VfsAssetManager.cpp
     core/src/Element.cpp
     core/src/Document.cpp
 )
@@ -122,12 +126,31 @@ else()
 endif()
 
 # ============================================================================
+# Target 1.5: NovaUI::IO (Independent External Input/Output Device Engine)
+# Strictly ZERO <Windows.h> — Gamepads, HID, Serial, MIDI, Haptics, Replay
+# ============================================================================
+add_library(NovaUIIO STATIC
+    io/src/IOEngine.cpp
+)
+add_library(NovaUI::IO ALIAS NovaUIIO)
+target_include_directories(NovaUIIO PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/io/include>
+    $<INSTALL_INTERFACE:include>
+)
+if(MSVC)
+    target_compile_options(NovaUIIO PRIVATE /utf-8 /W4)
+else()
+    target_compile_options(NovaUIIO PRIVATE -Wall -Wextra)
+endif()
+
+# ============================================================================
 # Target 2: NovaUI::Win32D2D (Direct2D 1.3 + DirectWrite + DirectComposition)
 # ============================================================================
 if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
     add_library(NovaUIWin32D2D STATIC
         backends/win32-d2d/src/Win32Diagnostics.cpp
         backends/win32-d2d/src/Win32PlatformServices.cpp
+        backends/win32-d2d/src/Win32XInputDevice.cpp
         backends/win32-d2d/src/VectorIconLibrary.cpp
         backends/win32-d2d/src/D2DRenderBackend.cpp
         backends/win32-d2d/src/PopupWindowHost.cpp
@@ -142,6 +165,7 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
     )
     target_link_libraries(NovaUIWin32D2D PUBLIC
         NovaUI::Core
+        NovaUI::IO
         lunasvg::lunasvg
         d2d1
         d3d11
@@ -186,15 +210,22 @@ else()
 endif()
 
 # ============================================================================
-# Target 4: NovaUI::D3D12 (Interface Scaffold for v0.9.0 Game GPU Backend)
+# Target 4: NovaUI::D3D12 (Game GPU Batch Builder & Interface Contracts)
 # ============================================================================
-add_library(NovaUID3D12 INTERFACE)
+add_library(NovaUID3D12 STATIC
+    backends/d3d12/src/D3D12BatchBuilder.cpp
+)
 add_library(NovaUI::D3D12 ALIAS NovaUID3D12)
-target_include_directories(NovaUID3D12 INTERFACE
+target_include_directories(NovaUID3D12 PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/backends/d3d12/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(NovaUID3D12 INTERFACE NovaUI::Core)
+target_link_libraries(NovaUID3D12 PUBLIC NovaUI::Core)
+if(MSVC)
+    target_compile_options(NovaUID3D12 PRIVATE /utf-8 /W4)
+else()
+    target_compile_options(NovaUID3D12 PRIVATE -Wall -Wextra)
+endif()
 
 # ============================================================================
 # Target 5: NovaUI::DevTools (Zero-Overhead Dormant F12 Inspector Scaffold)
@@ -239,6 +270,20 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIV07Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIV07Tests COMMAND NovaUIV07Tests)
+
+    add_executable(NovaUIIOTests tests/NovaUIIOTests.cpp)
+    target_link_libraries(NovaUIIOTests PRIVATE NovaUI::IO)
+    if(MSVC)
+        target_compile_options(NovaUIIOTests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIIOTests COMMAND NovaUIIOTests)
+
+    add_executable(NovaUIV10Tests tests/NovaUIV10Tests.cpp)
+    target_link_libraries(NovaUIV10Tests PRIVATE NovaUI::Core NovaUI::D3D12 NovaUI::DevTools NovaUI::Headless)
+    if(MSVC)
+        target_compile_options(NovaUIV10Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIV10Tests COMMAND NovaUIV10Tests)
 endif()
 
 # ============================================================================

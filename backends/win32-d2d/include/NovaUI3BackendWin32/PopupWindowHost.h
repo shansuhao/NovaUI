@@ -25,6 +25,7 @@ struct PopupWindowOptions {
     bool dismissOnDeactivate{true};
     bool dismissOnEscape{true};
     bool acceptFileDrop{true};
+    bool noActivate{false}; // true => WS_EX_NOACTIVATE + MA_NOACTIVATE (Dynamic Island / Tooltip / Non-Activating Overlay)
     BackdropMode backdrop{BackdropMode::None};
     bool darkMode{true};
 };

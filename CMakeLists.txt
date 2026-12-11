@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NovaUI VERSION 0.6.0 LANGUAGES CXX)
+project(NovaUI VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,6 +83,8 @@ add_library(NovaUICore STATIC
     core/src/Animator.cpp
     core/src/AnimationEngine.cpp
     core/src/FrameArena.cpp
+    core/src/InputPipeline.cpp
+    core/src/HitTestGrid.cpp
     core/src/Element.cpp
     core/src/Document.cpp
 )
@@ -125,6 +127,7 @@ endif()
 if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
     add_library(NovaUIWin32D2D STATIC
         backends/win32-d2d/src/Win32Diagnostics.cpp
+        backends/win32-d2d/src/Win32PlatformServices.cpp
         backends/win32-d2d/src/VectorIconLibrary.cpp
         backends/win32-d2d/src/D2DRenderBackend.cpp
         backends/win32-d2d/src/PopupWindowHost.cpp
@@ -229,6 +232,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIDiagnosticsTests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIDiagnosticsTests COMMAND NovaUIDiagnosticsTests)
+
+    add_executable(NovaUIV07Tests tests/NovaUIV07Tests.cpp)
+    target_link_libraries(NovaUIV07Tests PRIVATE NovaUI::Core NovaUI::Headless)
+    if(MSVC)
+        target_compile_options(NovaUIV07Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIV07Tests COMMAND NovaUIV07Tests)
 endif()
 
 # ============================================================================

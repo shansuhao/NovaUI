@@ -95,7 +95,10 @@ bool PopupWindowHost::Create(UIDocument& doc, D2DRenderBackend& backend, const P
     ClampPositionToWorkArea(posX, posY, wPx, hPx);
 
     // WS_EX_NOREDIRECTIONBITMAP enables true GPU DirectComposition premultiplied alpha transparency!
-    const DWORD exStyle = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+    DWORD exStyle = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+    if (opts.noActivate) {
+        exStyle |= WS_EX_NOACTIVATE;
+    }
     m_hwnd = CreateWindowExW(
         exStyle,
         kPopupClassName,
@@ -258,6 +261,12 @@ LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
     const float invScale = 1.0f / std::max(1.0f, m_dpiScale);
 
     switch (msg) {
+    case WM_MOUSEACTIVATE: {
+        if (m_opts.noActivate) {
+            return MA_NOACTIVATE;
+        }
+        return MA_ACTIVATE;
+    }
     case WM_MOUSEMOVE: {
         if (!m_trackingMouse) {
             TRACKMOUSEEVENT tme{sizeof(TRACKMOUSEEVENT), TME_LEAVE, m_hwnd, 0};

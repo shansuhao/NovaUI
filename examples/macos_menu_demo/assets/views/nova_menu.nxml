@@ -1,0 +1,43 @@
+<VStack Id="menu_viewport" Class="menu-viewport">
+    <VStack Id="menu_card" Class="menu-card">
+        <HStack Id="filter_bar" Class="menu-filter-pill" Visible="{Binding ShowFilterBar}">
+            <Icon Class="menu-filter-icon" Icon="search" />
+            <Text Id="filter_query" Class="menu-filter-text" Text="{Binding FilterQueryDisplay}" />
+        </HStack>
+
+        <ItemsControl Id="menu_items_host" ItemsSource="{Binding MenuRows}">
+            <ItemTemplate>
+                <VStack>
+                    <MenuDivider Visible="{Item.IsDivider}" />
+                    <MenuSectionHeader Title="{Item.SectionTitle}" Visible="{Item.IsSectionHeader}" />
+                    <MenuActionRow
+                        Visible="{Item.IsAction}"
+                        Id="{Item.Id}"
+                        Label="{Item.Label}"
+                        Shortcut="{Item.Shortcut}"
+                        Icon="{Item.Icon}"
+                        NativeIconPath="{Item.NativeIconPath}"
+                        RowClass="{Item.RowClass}"
+                        IconClass="{Item.IconClass}"
+                        LabelClass="{Item.LabelClass}"
+                        ShortcutClass="{Item.ShortcutClass}"
+                        BadgeClass="{Item.BadgeClass}"
+                        BadgeTextClass="{Item.BadgeTextClass}"
+                        CommandId="{Item.CommandId}"
+                        ShellCmd="{Item.ShellCmd}"
+                        AppUrl="{Item.AppUrl}"
+                        TargetPath="{Item.TargetPath}"
+                        WorkDir="{Item.WorkDir}"
+                        SourceBadge="{Item.SourceBadge}"
+                        ShowBadge="{Item.ShowBadge}" />
+                </VStack>
+            </ItemTemplate>
+        </ItemsControl>
+
+        <MenuDivider />
+        <HStack Class="menu-footer-hint">
+            <Text Class="menu-footer-text" Text="{Binding FooterLeft}" />
+            <Text Class="menu-footer-text" Text="{Binding FooterRight}" />
+        </HStack>
+    </VStack>
+</VStack>

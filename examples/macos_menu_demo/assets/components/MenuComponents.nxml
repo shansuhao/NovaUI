@@ -1,0 +1,54 @@
+<ComponentLibrary>
+    <Component Name="MenuSectionHeader">
+        <Props>
+            <Prop Name="Title" Default="" />
+        </Props>
+        <HStack Class="menu-section-header">
+            <Text Class="menu-section-title" Text="{Prop Title}" />
+        </HStack>
+    </Component>
+
+    <Component Name="MenuDivider">
+        <Divider Class="menu-divider" />
+    </Component>
+
+    <Component Name="MenuActionRow">
+        <Props>
+            <Prop Name="Id" Default="" />
+            <Prop Name="Label" Default="" />
+            <Prop Name="Shortcut" Default="" />
+            <Prop Name="Icon" Default="external-link" />
+            <Prop Name="NativeIconPath" Default="" />
+            <Prop Name="RowClass" Default="menu-row" />
+            <Prop Name="IconClass" Default="menu-row-icon" />
+            <Prop Name="LabelClass" Default="menu-row-label" />
+            <Prop Name="ShortcutClass" Default="menu-row-shortcut" />
+            <Prop Name="BadgeClass" Default="menu-source-badge" />
+            <Prop Name="BadgeTextClass" Default="menu-source-badge-text" />
+            <Prop Name="CommandId" Default="menu.invoke" />
+            <Prop Name="ShellCmd" Default="" />
+            <Prop Name="AppUrl" Default="" />
+            <Prop Name="TargetPath" Default="" />
+            <Prop Name="WorkDir" Default="" />
+            <Prop Name="SourceBadge" Default="" />
+            <Prop Name="ShowBadge" Default="false" />
+        </Props>
+        <HStack Id="{Prop Id}" Class="{Prop RowClass}" Interactive="true" Tooltip="{Prop Label}"
+                OnClick="{Command menu.invoke}" OnMouseEnter="OnRowHover">
+            <Params>
+                <Param Key="itemId"     Value="{Prop Id}" />
+                <Param Key="commandId"  Value="{Prop CommandId}" />
+                <Param Key="shellCmd"   Value="{Prop ShellCmd}" />
+                <Param Key="appUrl"     Value="{Prop AppUrl}" />
+                <Param Key="targetPath" Value="{Prop TargetPath}" />
+                <Param Key="workDir"    Value="{Prop WorkDir}" />
+            </Params>
+            <Icon Class="{Prop IconClass}" Icon="{Prop Icon}" NativeIconPath="{Prop NativeIconPath}" />
+            <Text Class="{Prop LabelClass}" Text="{Prop Label}" />
+            <Border Class="{Prop BadgeClass}" Visible="{Prop ShowBadge}">
+                <Text Class="{Prop BadgeTextClass}" Text="{Prop SourceBadge}" />
+            </Border>
+            <Text Class="{Prop ShortcutClass}" Text="{Prop Shortcut}" />
+        </HStack>
+    </Component>
+</ComponentLibrary>

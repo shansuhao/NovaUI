@@ -46,5 +46,6 @@ ctest --test-dir build -C Release --output-on-failure
 ## 官方开发手册与完整架构文档
 
 - **官方开发手册（推荐首选）**：[docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md)（含用途与快速上手、内容大纲、核心实现原理、API/SDK 使用、6 大扩展路径、协同者规范与 MIT 开源声明）
+- **需求台账 / 任务台账 / 框架完整功能清单**：[docs/08-LEDGER-AND-FEATURE-MATRIX.md](docs/08-LEDGER-AND-FEATURE-MATRIX.md) · 可编辑 Excel：[docs/NovaUI_Master_Ledger_v1.0.0.xlsx](docs/NovaUI_Master_Ledger_v1.0.0.xlsx)
 - **完整三方复审 `PASS` 架构文档总索引**：[docs/00-INDEX.md](docs/00-INDEX.md)
 - **1:1 双模可交互浏览器原型**：[docs/prototype/novaui_dualmode_prototype.html](docs/prototype/novaui_dualmode_prototype.html)

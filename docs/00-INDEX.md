@@ -19,5 +19,6 @@
 | **05** | [05-DEV-STANDARDS.md](./05-DEV-STANDARDS.md) | 研发架构师 | **产品开发规范文档**：6 大 C++20 工程红线、目录/命名/CMake 规范与 PR 质量门禁 |
 | **06** | [06-DEVELOPER-LLD-MANUAL.md](./06-DEVELOPER-LLD-MANUAL.md) | 核心研发 | **详细开发说明书 (LLD v2.0)**：与 `03` 1:1 对齐的 CMake `v0.6.0` 接入、UTF-8 `ITextEngine` / `IRenderBackend` 契约、Win32 栈缓冲零堆分配转换与无头回归测试指南 |
 | **07** | [07-RD-ROADMAP-WBS.md](./07-RD-ROADMAP-WBS.md) | PMO × 架构师 | **研发路线图、WBS 与门禁治理 (v2.0)**：连续版本规划（`v0.6 → v0.7 → v0.8 → v0.9 → v1.0`，`69d + 20% = 83d`）、FS/SS 依赖与 CPM、解耦 Stage-Gate（G1–G6）、CI 性能门禁与 RAID 风险台账 |
+| **08** | [08-LEDGER-AND-FEATURE-MATRIX.md](./08-LEDGER-AND-FEATURE-MATRIX.md)<br>[NovaUI_Master_Ledger_v1.0.0.xlsx](./NovaUI_Master_Ledger_v1.0.0.xlsx) | PMO × 架构师 | **需求台账、研发任务台账与框架完整功能清单**：4-Sheet 可编辑 Excel 总台账（动态公式仪表板 + 17 项需求 + 15 项任务 + 30 项框架功能清单）与 1:1 同步 Markdown 总表 |
 | **手册** | [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) | 架构师 × 研发 | **NovaUI `v1.0.0` 官方开发手册（7 大章节）**：用途与 5 分钟快速上手、内容大纲、6 大 Target 核心原理、API/SDK 实战（含 `Diagnostics` 四档配置与 `NovaUI::IO`）、6 大扩展路径、协同者规范与 MIT 开源声明 |
 | **原型** | [novaui_dualmode_prototype.html](./prototype/novaui_dualmode_prototype.html) | 交互原型设计师 | **1:1 可交互双模原型 (v2.0)**：经 4 张实机浏览器截图（[桌面深色](./images/proto_desktop_dark_menu.png) / [桌面浅色](./images/proto_desktop_light.png) / [游戏深色](./images/proto_game_dark_tooltip.png) / [游戏浅色](./images/proto_game_light_empty.png)）像素级核验通过 |

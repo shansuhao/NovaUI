@@ -198,6 +198,9 @@ public:
 
     [[nodiscard]] const KeyframeAnimation* FindKeyframe(const std::string& name) const;
     [[nodiscard]] std::optional<Color> ParseColorValue(std::string_view raw) const;
+    void ApplyInlineDeclaration(std::string_view key, std::string_view val, StyleProps& out) const {
+        ParseDeclaration(key, val, out);
+    }
 
     static void MergeProps(ComputedStyle& dst, const StyleProps& src);
 

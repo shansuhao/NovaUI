@@ -98,24 +98,62 @@ bool AnimatedColor::Update(float dt) noexcept {
     return true;
 }
 
-void ElementAnimator::SyncTargets(const ComputedStyle& targetStyle, bool immediate) {
-    if (immediate) {
-        m_bg.Snap(targetStyle.background);
-        m_color.Snap(targetStyle.color);
-        m_borderColor.Snap(targetStyle.borderColor);
-        m_opacity.Snap(targetStyle.opacity);
-        m_scale.Snap(targetStyle.scale);
-        m_translateX.Snap(targetStyle.translateX);
-        m_translateY.Snap(targetStyle.translateY);
-        return;
+struct AnimatorTrackDesc {
+    std::string_view cssName;
+    void (*snap)(ElementAnimator&, const ComputedStyle&) noexcept;
+    void (*animate)(ElementAnimator&, const ComputedStyle&, const TransitionSpec*) noexcept;
+    bool (*update)(ElementAnimator&, float) noexcept;
+    void (*apply)(const ElementAnimator&, ComputedStyle&) noexcept;
+    bool (*isActive)(const ElementAnimator&) noexcept;
+};
+
+struct AnimatorTrackTable {
+    template <auto TrackPtr, auto StylePtr>
+    static constexpr AnimatorTrackDesc Make(std::string_view cssName) noexcept {
+        return AnimatorTrackDesc{
+            cssName,
+            [](ElementAnimator& self, const ComputedStyle& target) noexcept {
+                (self.*TrackPtr).Snap(target.*StylePtr);
+            },
+            [](ElementAnimator& self, const ComputedStyle& target, const TransitionSpec* spec) noexcept {
+                (self.*TrackPtr).AnimateTo(target.*StylePtr, spec);
+            },
+            [](ElementAnimator& self, float dt) noexcept -> bool {
+                return (self.*TrackPtr).Update(dt);
+            },
+            [](const ElementAnimator& self, ComputedStyle& style) noexcept {
+                if ((self.*TrackPtr).initialized) {
+                    style.*StylePtr = (self.*TrackPtr).current;
+                }
+            },
+            [](const ElementAnimator& self) noexcept -> bool {
+                return (self.*TrackPtr).active;
+            }
+        };
     }
-    m_bg.AnimateTo(targetStyle.background, FindTransition(targetStyle.transitions, "background"));
-    m_color.AnimateTo(targetStyle.color, FindTransition(targetStyle.transitions, "color"));
-    m_borderColor.AnimateTo(targetStyle.borderColor, FindTransition(targetStyle.transitions, "border-color"));
-    m_opacity.AnimateTo(targetStyle.opacity, FindTransition(targetStyle.transitions, "opacity"));
-    m_scale.AnimateTo(targetStyle.scale, FindTransition(targetStyle.transitions, "scale"));
-    m_translateX.AnimateTo(targetStyle.translateX, FindTransition(targetStyle.transitions, "translate-x"));
-    m_translateY.AnimateTo(targetStyle.translateY, FindTransition(targetStyle.transitions, "translate-y"));
+
+    static const std::vector<AnimatorTrackDesc>& Tracks() {
+        static const std::vector<AnimatorTrackDesc> kTracks = {
+            Make<&ElementAnimator::m_bg, &ComputedStyle::background>("background"),
+            Make<&ElementAnimator::m_color, &ComputedStyle::color>("color"),
+            Make<&ElementAnimator::m_borderColor, &ComputedStyle::borderColor>("border-color"),
+            Make<&ElementAnimator::m_opacity, &ComputedStyle::opacity>("opacity"),
+            Make<&ElementAnimator::m_scale, &ComputedStyle::scale>("scale"),
+            Make<&ElementAnimator::m_translateX, &ComputedStyle::translateX>("translate-x"),
+            Make<&ElementAnimator::m_translateY, &ComputedStyle::translateY>("translate-y"),
+        };
+        return kTracks;
+    }
+};
+
+void ElementAnimator::SyncTargets(const ComputedStyle& targetStyle, bool immediate) {
+    for (const auto& track : AnimatorTrackTable::Tracks()) {
+        if (immediate) {
+            track.snap(*this, targetStyle);
+        } else {
+            track.animate(*this, targetStyle, FindTransition(targetStyle.transitions, track.cssName));
+        }
+    }
 }
 
 void ElementAnimator::PlayKeyframe(const KeyframeAnimation& anim) {
@@ -127,13 +165,9 @@ void ElementAnimator::PlayKeyframe(const KeyframeAnimation& anim) {
 
 bool ElementAnimator::Update(float dt) {
     bool changed = false;
-    changed |= m_bg.Update(dt);
-    changed |= m_color.Update(dt);
-    changed |= m_borderColor.Update(dt);
-    changed |= m_opacity.Update(dt);
-    changed |= m_scale.Update(dt);
-    changed |= m_translateX.Update(dt);
-    changed |= m_translateY.Update(dt);
+    for (const auto& track : AnimatorTrackTable::Tracks()) {
+        changed |= track.update(*this, dt);
+    }
 
     if (m_kfActive) {
         changed = true;
@@ -176,19 +210,23 @@ bool ElementAnimator::Update(float dt) {
 }
 
 void ElementAnimator::ApplyTo(ComputedStyle& style) const noexcept {
-    if (m_bg.initialized) style.background = m_bg.current;
-    if (m_color.initialized) style.color = m_color.current;
-    if (m_borderColor.initialized) style.borderColor = m_borderColor.current;
-    if (m_opacity.initialized) style.opacity = m_opacity.current * m_kfOpacityMul;
-    if (m_scale.initialized) style.scale = m_scale.current * m_kfScaleMul;
-    if (m_translateX.initialized) style.translateX = m_translateX.current + m_kfDx;
-    if (m_translateY.initialized) style.translateY = m_translateY.current + m_kfDy;
+    for (const auto& track : AnimatorTrackTable::Tracks()) {
+        track.apply(*this, style);
+    }
+    if (m_kfActive) {
+        style.opacity *= m_kfOpacityMul;
+        style.scale *= m_kfScaleMul;
+        style.translateX += m_kfDx;
+        style.translateY += m_kfDy;
+    }
 }
 
 bool ElementAnimator::IsActive() const noexcept {
-    return m_bg.active || m_color.active || m_borderColor.active
-        || m_opacity.active || m_scale.active || m_translateX.active || m_translateY.active
-        || m_kfActive;
+    if (m_kfActive) return true;
+    for (const auto& track : AnimatorTrackTable::Tracks()) {
+        if (track.isActive(*this)) return true;
+    }
+    return false;
 }
 
 } // namespace novaui3

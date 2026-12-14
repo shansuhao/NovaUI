@@ -37,14 +37,17 @@ float QueryDpiScaleForPoint(int x, int y) {
     HMONITOR mon = MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONEAREST);
     if (!mon) return 1.0f;
     using GetDpiForMonitorFn = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
-    HMODULE shcore = GetModuleHandleW(L"shcore.dll");
-    if (!shcore) shcore = LoadLibraryW(L"shcore.dll");
-    if (shcore) {
-        if (auto fn = reinterpret_cast<GetDpiForMonitorFn>(GetProcAddress(shcore, "GetDpiForMonitor"))) {
-            UINT dx = 96, dy = 96;
-            if (SUCCEEDED(fn(mon, 0 /*MDT_EFFECTIVE_DPI*/, &dx, &dy)) && dx >= 96) {
-                return static_cast<float>(dx) / 96.0f;
-            }
+    static const GetDpiForMonitorFn s_getDpiForMonitor = []() -> GetDpiForMonitorFn {
+        HMODULE shcore = GetModuleHandleW(L"shcore.dll");
+        if (!shcore) shcore = LoadLibraryW(L"shcore.dll");
+        return shcore
+            ? reinterpret_cast<GetDpiForMonitorFn>(GetProcAddress(shcore, "GetDpiForMonitor"))
+            : nullptr;
+    }();
+    if (s_getDpiForMonitor) {
+        UINT dx = 96, dy = 96;
+        if (SUCCEEDED(s_getDpiForMonitor(mon, 0 /*MDT_EFFECTIVE_DPI*/, &dx, &dy)) && dx >= 96) {
+            return static_cast<float>(dx) / 96.0f;
         }
     }
     return 1.0f;

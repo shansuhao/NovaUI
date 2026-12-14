@@ -18,6 +18,7 @@ UIElement::UIElement(std::string t, ElementType et)
 
 UIElement::~UIElement() {
     m_subs.Clear();
+    ClearChildren();
     if (m_registry && handle.Valid()) {
         m_registry->Unregister(handle);
         handle = ElementHandle{};
@@ -41,7 +42,19 @@ void UIElement::AttachRegistry(ElementHandleRegistry* registry) {
 }
 
 void UIElement::AddChild(std::shared_ptr<UIElement> child) {
-    if (!child) return;
+    if (!child || child.get() == this) return;
+    if (child->m_parent == this) return;
+    if (child->m_parent) {
+        UIElement* oldParent = child->m_parent;
+        YGNodeRemoveChild(oldParent->m_ygNode, child->m_ygNode);
+        auto& siblings = oldParent->m_children;
+        siblings.erase(
+            std::remove_if(siblings.begin(), siblings.end(), [&](const std::shared_ptr<UIElement>& p) {
+                return p.get() == child.get();
+            }),
+            siblings.end());
+        child->m_parent = nullptr;
+    }
     child->m_parent = this;
     YGNodeInsertChild(m_ygNode, child->m_ygNode, YGNodeGetChildCount(m_ygNode));
     m_children.push_back(std::move(child));
@@ -190,10 +203,19 @@ void UIElement::SyncYogaStyle(IRenderBackend* backend) {
     ApplyYogaDimensions();
 
     if ((type == ElementType::Text || type == ElementType::TextInput) && m_children.empty()) {
-        YGNodeSetMeasureFunc(m_ygNode, &UIElement::MeasureTextNodeCallback);
-        YGNodeMarkDirty(m_ygNode);
+        if (!YGNodeHasMeasureFunc(m_ygNode)) {
+            YGNodeSetMeasureFunc(m_ygNode, &UIElement::MeasureTextNodeCallback);
+            m_textMeasureStamp.valid = false;
+        }
+        if (!m_textMeasureStamp.Matches(*this)) {
+            m_textMeasureStamp.Capture(*this);
+            YGNodeMarkDirty(m_ygNode);
+        }
     } else {
-        YGNodeSetMeasureFunc(m_ygNode, nullptr);
+        if (YGNodeHasMeasureFunc(m_ygNode)) {
+            YGNodeSetMeasureFunc(m_ygNode, nullptr);
+        }
+        m_textMeasureStamp.valid = false;
     }
 
     for (auto& c : m_children) {

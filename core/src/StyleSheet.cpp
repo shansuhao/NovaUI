@@ -1,28 +1,16 @@
 #include "NovaUI3/StyleSheet.h"
+#include "NovaUI3/StringUtils.h"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <functional>
+#include <initializer_list>
 #include <sstream>
+#include <type_traits>
 
 namespace novaui3 {
 
 namespace {
-
-std::string Trim(std::string_view s) {
-    std::size_t a = 0;
-    while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
-    std::size_t b = s.size();
-    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
-    return std::string(s.substr(a, b - a));
-}
-
-std::string ToLower(std::string_view s) {
-    std::string out(s);
-    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return out;
-}
 
 std::string StripComments(std::string_view src) {
     std::string out;
@@ -156,155 +144,264 @@ PseudoState ParsePseudo(std::string_view p) {
     return PseudoState::Normal;
 }
 
-} // namespace
+// ============================================================================
+// Generic Style Value Parsers (Single-Responsibility per Value Type)
+// ============================================================================
 
-void StyleSheet::Clear() {
-    m_rawSources.clear();
-    m_rootTokens.clear();
-    m_themeTokens.clear();
-    m_rules.clear();
-    m_keyframes.clear();
-}
+template <typename T>
+struct StyleValueParser;
 
-void StyleSheet::SetTheme(std::string themeName) {
-    const std::string lower = ToLower(themeName);
-    if (m_theme == lower) return;
-    m_theme = lower;
-    m_rootTokens.clear();
-    m_themeTokens.clear();
-    m_rules.clear();
-    m_keyframes.clear();
-    for (const auto& src : m_rawSources) {
-        (void)ParseIntoInternal(src);
+template <>
+struct StyleValueParser<float> {
+    static std::optional<float> Parse(std::string_view v) { return ParsePx(v, 0.0f); }
+};
+
+template <>
+struct StyleValueParser<Color> {
+    static std::optional<Color> Parse(std::string_view v) { return ParseRawColor(v); }
+};
+
+template <>
+struct StyleValueParser<Edges> {
+    static std::optional<Edges> Parse(std::string_view v) { return ParseEdges(v); }
+};
+
+template <>
+struct StyleValueParser<bool> {
+    static std::optional<bool> Parse(std::string_view v) {
+        const std::string low = ToLower(v);
+        return (low == "hidden" || low == "true" || low == "1");
     }
-}
+};
 
-bool StyleSheet::LoadFromFile(const std::filesystem::path& path) {
-    std::ifstream ifs(path, std::ios::binary);
-    if (!ifs.is_open()) return false;
-    std::ostringstream oss;
-    oss << ifs.rdbuf();
-    return LoadFromString(oss.str());
-}
+template <>
+struct StyleValueParser<std::wstring> {
+    static std::optional<std::wstring> Parse(std::string_view v) { return Utf8ToWide(v); }
+};
 
-std::string StyleSheet::ResolveTokenVars(std::string_view raw) const {
-    std::string cur(raw);
-    for (int pass = 0; pass < 4; ++pass) {
-        const std::size_t pos = cur.find("var(");
-        if (pos == std::string::npos) break;
-        const std::size_t end = cur.find(')', pos);
-        if (end == std::string::npos) break;
-        const std::string varName = Trim(cur.substr(pos + 4, end - pos - 4));
-        std::string replacement;
-        if (auto tit = m_themeTokens.find(m_theme); tit != m_themeTokens.end()) {
-            if (auto vit = tit->second.find(varName); vit != tit->second.end()) {
-                replacement = vit->second;
-            }
-        }
-        if (replacement.empty()) {
-            if (auto rit = m_rootTokens.find(varName); rit != m_rootTokens.end()) {
-                replacement = rit->second;
-            }
-        }
-        cur.replace(pos, end - pos + 1, replacement);
+template <>
+struct StyleValueParser<FlexDirection> {
+    static std::optional<FlexDirection> Parse(std::string_view v) {
+        return (ToLower(v) == "row") ? FlexDirection::Row : FlexDirection::Column;
     }
-    return cur;
-}
+};
 
-std::optional<Color> StyleSheet::ParseColorValue(std::string_view raw) const {
-    return ParseRawColor(ResolveTokenVars(raw));
-}
+template <>
+struct StyleValueParser<AlignItems> {
+    static std::optional<AlignItems> Parse(std::string_view v) {
+        const std::string low = ToLower(v);
+        if (low == "center") return AlignItems::Center;
+        if (low == "flex-start" || low == "start") return AlignItems::FlexStart;
+        if (low == "flex-end" || low == "end") return AlignItems::FlexEnd;
+        return AlignItems::Stretch;
+    }
+};
 
-void StyleSheet::ParseDeclaration(std::string_view rawKey, std::string_view rawVal, StyleProps& out) const {
-    const std::string key = ToLower(Trim(rawKey));
-    const std::string val = Trim(ResolveTokenVars(rawVal));
-    if (key.empty() || val.empty()) return;
+template <>
+struct StyleValueParser<JustifyContent> {
+    static std::optional<JustifyContent> Parse(std::string_view v) {
+        const std::string low = ToLower(v);
+        if (low == "center") return JustifyContent::Center;
+        if (low == "flex-end" || low == "end") return JustifyContent::FlexEnd;
+        if (low == "space-between") return JustifyContent::SpaceBetween;
+        return JustifyContent::FlexStart;
+    }
+};
 
-    if (key == "width") {
-        if (val.ends_with("%")) out.widthPercent = ParsePx(val.substr(0, val.size() - 1));
-        else if (val != "auto") out.width = ParsePx(val);
-    } else if (key == "height") {
-        if (val.ends_with("%")) out.heightPercent = ParsePx(val.substr(0, val.size() - 1));
-        else if (val != "auto") out.height = ParsePx(val);
-    } else if (key == "min-width") {
-        out.minWidth = ParsePx(val);
-    } else if (key == "max-width") {
-        out.maxWidth = ParsePx(val);
-    } else if (key == "min-height") {
-        out.minHeight = ParsePx(val);
-    } else if (key == "max-height") {
-        out.maxHeight = ParsePx(val);
-    } else if (key == "flex-grow") {
-        out.flexGrow = ParsePx(val);
-    } else if (key == "flex-shrink") {
-        out.flexShrink = ParsePx(val, 1.0f);
-    } else if (key == "flex-direction") {
-        out.flexDirection = (ToLower(val) == "row") ? FlexDirection::Row : FlexDirection::Column;
-    } else if (key == "align-items") {
-        const std::string low = ToLower(val);
-        if (low == "center") out.alignItems = AlignItems::Center;
-        else if (low == "flex-start" || low == "start") out.alignItems = AlignItems::FlexStart;
-        else if (low == "flex-end" || low == "end") out.alignItems = AlignItems::FlexEnd;
-        else out.alignItems = AlignItems::Stretch;
-    } else if (key == "justify-content") {
-        const std::string low = ToLower(val);
-        if (low == "center") out.justifyContent = JustifyContent::Center;
-        else if (low == "flex-end" || low == "end") out.justifyContent = JustifyContent::FlexEnd;
-        else if (low == "space-between") out.justifyContent = JustifyContent::SpaceBetween;
-        else out.justifyContent = JustifyContent::FlexStart;
-    } else if (key == "padding") {
-        out.padding = ParseEdges(val);
-    } else if (key == "margin") {
-        out.margin = ParseEdges(val);
-    } else if (key == "gap") {
-        out.gap = ParsePx(val);
-    } else if (key == "background" || key == "background-color") {
-        if (ToLower(val).starts_with("linear-gradient(") && val.back() == ')') {
-            auto parts = SplitTopLevelCommas(val.substr(16, val.size() - 17));
-            if (parts.size() >= 3) {
-                LinearGradientSpec g;
-                g.enabled = true;
-                g.angleDeg = ParsePx(parts[0], 180.0f);
-                if (auto c0 = ParseRawColor(parts[1])) g.startColor = *c0;
-                if (auto c1 = ParseRawColor(parts[2])) g.endColor = *c1;
-                out.backgroundGradient = g;
+template <>
+struct StyleValueParser<FontWeight> {
+    static std::optional<FontWeight> Parse(std::string_view v) {
+        const int w = static_cast<int>(ParsePx(v, 400.0f));
+        if (w >= 700) return FontWeight::Bold;
+        if (w >= 600) return FontWeight::SemiBold;
+        if (w >= 500) return FontWeight::Medium;
+        return FontWeight::Regular;
+    }
+};
+
+template <>
+struct StyleValueParser<TextAlign> {
+    static std::optional<TextAlign> Parse(std::string_view v) {
+        const std::string low = ToLower(v);
+        if (low == "center") return TextAlign::Center;
+        if (low == "right") return TextAlign::Right;
+        return TextAlign::Left;
+    }
+};
+
+// ============================================================================
+// Style Property Registry (Pointer-to-Member Binding + O(1) Dispatch)
+// ============================================================================
+
+template <typename MemberPtr>
+struct OptionalMemberValueType;
+
+template <typename Owner, typename T>
+struct OptionalMemberValueType<std::optional<T> Owner::*> {
+    using Type = T;
+};
+
+struct StylePropertyRegistry {
+    using ParseFn = std::function<void(std::string_view val, StyleProps& out)>;
+    using MergeFn = void (*)(ComputedStyle& dst, const StyleProps& src);
+
+    std::unordered_map<std::string_view, ParseFn> parsers;
+    std::vector<MergeFn> mergers;
+
+    template <auto SrcPtr, auto DstPtr>
+    void BindMerger() {
+        mergers.push_back([](ComputedStyle& dst, const StyleProps& src) {
+            if (const auto& v = src.*SrcPtr) {
+                dst.*DstPtr = *v;
             }
-        } else if (auto c = ParseRawColor(val)) {
-            out.background = *c;
+        });
+    }
+
+    void BindParser(
+        std::string_view cssName,
+        ParseFn fn,
+        std::initializer_list<std::string_view> aliases = {}) {
+        parsers[cssName] = fn;
+        for (std::string_view alias : aliases) {
+            parsers[alias] = fn;
         }
-    } else if (key == "border-width") {
-        out.borderWidth = ParsePx(val);
-    } else if (key == "border-color") {
-        if (auto c = ParseRawColor(val)) out.borderColor = *c;
-    } else if (key == "border") {
+    }
+
+    template <auto SrcPtr, auto DstPtr>
+    void Bind(std::string_view cssName, std::initializer_list<std::string_view> aliases = {}) {
+        using ValueT = typename OptionalMemberValueType<decltype(SrcPtr)>::Type;
+        BindParser(
+            cssName,
+            [](std::string_view val, StyleProps& out) {
+                if (auto parsed = StyleValueParser<ValueT>::Parse(val)) {
+                    out.*SrcPtr = std::move(*parsed);
+                }
+            },
+            aliases);
+        BindMerger<SrcPtr, DstPtr>();
+    }
+
+    template <auto SrcPtr, auto DstPtr>
+    void BindPx(
+        std::string_view cssName,
+        float fallback,
+        std::initializer_list<std::string_view> aliases = {}) {
+        BindParser(
+            cssName,
+            [fallback](std::string_view val, StyleProps& out) {
+                out.*SrcPtr = ParsePx(val, fallback);
+            },
+            aliases);
+        BindMerger<SrcPtr, DstPtr>();
+    }
+};
+
+void RegisterLayoutProps(StylePropertyRegistry& reg) {
+    reg.BindMerger<&StyleProps::width, &ComputedStyle::width>();
+    reg.BindMerger<&StyleProps::widthPercent, &ComputedStyle::widthPercent>();
+    reg.BindParser("width", [](std::string_view val, StyleProps& out) {
+        if (val.ends_with("%")) {
+            out.widthPercent = ParsePx(val.substr(0, val.size() - 1));
+            out.width = -1.0f;
+        } else if (val == "auto") {
+            out.width = -1.0f;
+            out.widthPercent = -1.0f;
+        } else {
+            out.width = ParsePx(val);
+            out.widthPercent = -1.0f;
+        }
+    });
+
+    reg.BindMerger<&StyleProps::height, &ComputedStyle::height>();
+    reg.BindMerger<&StyleProps::heightPercent, &ComputedStyle::heightPercent>();
+    reg.BindParser("height", [](std::string_view val, StyleProps& out) {
+        if (val.ends_with("%")) {
+            out.heightPercent = ParsePx(val.substr(0, val.size() - 1));
+            out.height = -1.0f;
+        } else if (val == "auto") {
+            out.height = -1.0f;
+            out.heightPercent = -1.0f;
+        } else {
+            out.height = ParsePx(val);
+            out.heightPercent = -1.0f;
+        }
+    });
+
+    reg.Bind<&StyleProps::minWidth, &ComputedStyle::minWidth>("min-width");
+    reg.Bind<&StyleProps::maxWidth, &ComputedStyle::maxWidth>("max-width");
+    reg.Bind<&StyleProps::minHeight, &ComputedStyle::minHeight>("min-height");
+    reg.Bind<&StyleProps::maxHeight, &ComputedStyle::maxHeight>("max-height");
+    reg.Bind<&StyleProps::flexGrow, &ComputedStyle::flexGrow>("flex-grow");
+    reg.BindPx<&StyleProps::flexShrink, &ComputedStyle::flexShrink>("flex-shrink", 1.0f);
+    reg.Bind<&StyleProps::flexDirection, &ComputedStyle::flexDirection>("flex-direction");
+    reg.Bind<&StyleProps::alignItems, &ComputedStyle::alignItems>("align-items");
+    reg.Bind<&StyleProps::justifyContent, &ComputedStyle::justifyContent>("justify-content");
+    reg.Bind<&StyleProps::padding, &ComputedStyle::padding>("padding");
+    reg.Bind<&StyleProps::margin, &ComputedStyle::margin>("margin");
+    reg.Bind<&StyleProps::gap, &ComputedStyle::gap>("gap");
+}
+
+void RegisterVisualProps(StylePropertyRegistry& reg) {
+    reg.BindMerger<&StyleProps::background, &ComputedStyle::background>();
+    reg.BindMerger<&StyleProps::backgroundGradient, &ComputedStyle::backgroundGradient>();
+    reg.BindParser(
+        "background",
+        [](std::string_view val, StyleProps& out) {
+            if (ToLower(val).starts_with("linear-gradient(") && val.back() == ')') {
+                auto parts = SplitTopLevelCommas(val.substr(16, val.size() - 17));
+                if (parts.size() >= 3) {
+                    LinearGradientSpec g;
+                    g.enabled = true;
+                    g.angleDeg = ParsePx(parts[0], 180.0f);
+                    if (auto c0 = ParseRawColor(parts[1])) g.startColor = *c0;
+                    if (auto c1 = ParseRawColor(parts[2])) g.endColor = *c1;
+                    out.backgroundGradient = g;
+                }
+            } else if (auto c = ParseRawColor(val)) {
+                out.background = *c;
+            }
+        },
+        {"background-color"});
+
+    reg.Bind<&StyleProps::borderWidth, &ComputedStyle::borderWidth>("border-width");
+    reg.Bind<&StyleProps::borderColor, &ComputedStyle::borderColor>("border-color");
+    reg.BindParser("border", [](std::string_view val, StyleProps& out) {
         auto parts = SplitWhitespace(val);
         if (!parts.empty()) out.borderWidth = ParsePx(parts[0]);
         if (parts.size() >= 2) {
             if (auto c = ParseRawColor(parts.back())) out.borderColor = *c;
         }
-    } else if (key == "specular-rim-top") {
-        if (auto c = ParseRawColor(val)) out.specularRimTop = *c;
-    } else if (key == "specular-rim-bottom") {
-        if (auto c = ParseRawColor(val)) out.specularRimBottom = *c;
-    } else if (key == "border-radius" || key == "radius") {
-        out.borderRadius = ParsePx(val);
-    } else if (key == "shadow" || key == "box-shadow") {
-        // Supports single or dual-layer comma-separated shadow: "0 14px 34px rgba(...), 0 2px 6px rgba(...)"
-        auto layers = SplitTopLevelCommas(val);
-        auto parseOne = [](std::string_view layer) -> ShadowSpec {
-            auto toks = SplitWhitespace(layer);
-            ShadowSpec sp;
-            if (toks.size() >= 4) {
-                sp.offsetX = ParsePx(toks[0]);
-                sp.offsetY = ParsePx(toks[1]);
-                sp.blurRadius = ParsePx(toks[2]);
-                if (auto c = ParseRawColor(toks[3])) sp.color = *c;
-            }
-            return sp;
-        };
-        if (!layers.empty()) out.shadowAmbient = parseOne(layers[0]);
-        if (layers.size() >= 2) out.shadowContact = parseOne(layers[1]);
-    } else if (key == "backdrop-blur") {
+    });
+
+    reg.Bind<&StyleProps::specularRimTop, &ComputedStyle::specularRimTop>("specular-rim-top");
+    reg.Bind<&StyleProps::specularRimBottom, &ComputedStyle::specularRimBottom>("specular-rim-bottom");
+    reg.Bind<&StyleProps::borderRadius, &ComputedStyle::borderRadius>("border-radius", {"radius"});
+
+    reg.BindMerger<&StyleProps::shadowAmbient, &ComputedStyle::shadowAmbient>();
+    reg.BindMerger<&StyleProps::shadowContact, &ComputedStyle::shadowContact>();
+    reg.BindParser(
+        "shadow",
+        [](std::string_view val, StyleProps& out) {
+            auto layers = SplitTopLevelCommas(val);
+            auto parseOne = [](std::string_view layer) -> ShadowSpec {
+                auto toks = SplitWhitespace(layer);
+                ShadowSpec sp;
+                if (toks.size() >= 4) {
+                    sp.offsetX = ParsePx(toks[0]);
+                    sp.offsetY = ParsePx(toks[1]);
+                    sp.blurRadius = ParsePx(toks[2]);
+                    if (auto c = ParseRawColor(toks[3])) sp.color = *c;
+                }
+                return sp;
+            };
+            if (!layers.empty()) out.shadowAmbient = parseOne(layers[0]);
+            if (layers.size() >= 2) out.shadowContact = parseOne(layers[1]);
+        },
+        {"box-shadow"});
+
+    reg.BindMerger<&StyleProps::backdropBlur, &ComputedStyle::backdropBlur>();
+    reg.BindMerger<&StyleProps::backdropBlurSigma, &ComputedStyle::backdropBlurSigma>();
+    reg.BindParser("backdrop-blur", [](std::string_view val, StyleProps& out) {
         const std::string low = ToLower(val);
         if (low == "none" || low == "0" || low == "false") {
             out.backdropBlur = false;
@@ -312,35 +409,26 @@ void StyleSheet::ParseDeclaration(std::string_view rawKey, std::string_view rawV
             out.backdropBlur = true;
             out.backdropBlurSigma = ParsePx(val, 28.0f);
         }
-    } else if (key == "overflow" || key == "clip") {
-        const std::string low = ToLower(val);
-        out.clipContent = (low == "hidden" || low == "true");
-    } else if (key == "color") {
-        if (auto c = ParseRawColor(val)) out.color = *c;
-    } else if (key == "font-family") {
-        out.fontFamily = Utf8ToWide(val);
-    } else if (key == "font-size") {
-        out.fontSize = ParsePx(val, 13.0f);
-    } else if (key == "font-weight") {
-        const int w = static_cast<int>(ParsePx(val, 400.0f));
-        if (w >= 700) out.fontWeight = FontWeight::Bold;
-        else if (w >= 600) out.fontWeight = FontWeight::SemiBold;
-        else if (w >= 500) out.fontWeight = FontWeight::Medium;
-        else out.fontWeight = FontWeight::Regular;
-    } else if (key == "text-align") {
-        const std::string low = ToLower(val);
-        if (low == "center") out.textAlign = TextAlign::Center;
-        else if (low == "right") out.textAlign = TextAlign::Right;
-        else out.textAlign = TextAlign::Left;
-    } else if (key == "opacity") {
-        out.opacity = ParsePx(val, 1.0f);
-    } else if (key == "scale") {
-        out.scale = ParsePx(val, 1.0f);
-    } else if (key == "translate-x") {
-        out.translateX = ParsePx(val, 0.0f);
-    } else if (key == "translate-y") {
-        out.translateY = ParsePx(val, 0.0f);
-    } else if (key == "transition") {
+    });
+
+    reg.Bind<&StyleProps::clipContent, &ComputedStyle::clipContent>("overflow", {"clip"});
+}
+
+void RegisterTypographyProps(StylePropertyRegistry& reg) {
+    reg.Bind<&StyleProps::color, &ComputedStyle::color>("color");
+    reg.Bind<&StyleProps::fontFamily, &ComputedStyle::fontFamily>("font-family");
+    reg.BindPx<&StyleProps::fontSize, &ComputedStyle::fontSize>("font-size", 13.0f);
+    reg.Bind<&StyleProps::fontWeight, &ComputedStyle::fontWeight>("font-weight");
+    reg.Bind<&StyleProps::textAlign, &ComputedStyle::textAlign>("text-align");
+}
+
+void RegisterTransformProps(StylePropertyRegistry& reg) {
+    reg.BindPx<&StyleProps::opacity, &ComputedStyle::opacity>("opacity", 1.0f);
+    reg.BindPx<&StyleProps::scale, &ComputedStyle::scale>("scale", 1.0f);
+    reg.Bind<&StyleProps::translateX, &ComputedStyle::translateX>("translate-x");
+    reg.Bind<&StyleProps::translateY, &ComputedStyle::translateY>("translate-y");
+
+    reg.BindParser("transition", [](std::string_view val, StyleProps& out) {
         for (const auto& entry : SplitTopLevelCommas(val)) {
             auto toks = SplitWhitespace(entry);
             if (toks.size() < 2) continue;
@@ -366,6 +454,88 @@ void StyleSheet::ParseDeclaration(std::string_view rawKey, std::string_view rawV
             }
             out.transitions.push_back(std::move(ts));
         }
+    });
+}
+
+const StylePropertyRegistry& GetStylePropertyRegistry() {
+    static const StylePropertyRegistry registry = []() {
+        StylePropertyRegistry reg;
+        RegisterLayoutProps(reg);
+        RegisterVisualProps(reg);
+        RegisterTypographyProps(reg);
+        RegisterTransformProps(reg);
+        return reg;
+    }();
+    return registry;
+}
+
+} // namespace
+
+void StyleSheet::Clear() {
+    m_rawSources.clear();
+    m_rootTokens.clear();
+    m_themeTokens.clear();
+    m_rules.clear();
+    m_keyframes.clear();
+}
+
+void StyleSheet::SetTheme(std::string themeName) {
+    const std::string lower = ToLower(themeName);
+    if (m_theme == lower) return;
+    m_theme = lower;
+    m_rootTokens.clear();
+    m_themeTokens.clear();
+    m_rules.clear();
+    m_keyframes.clear();
+    for (const auto& src : m_rawSources) {
+        (void)ParseIntoInternal(src);
+    }
+}
+
+bool StyleSheet::LoadFromFile(const std::filesystem::path& path) {
+    std::string text;
+    return ReadFileToString(path, text) && LoadFromString(text);
+}
+
+std::string StyleSheet::ResolveTokenVars(std::string_view raw) const {
+    std::string cur(raw);
+    std::size_t searchPos = 0;
+    constexpr int kMaxReplacements = 32;
+    for (int count = 0; count < kMaxReplacements; ++count) {
+        const std::size_t pos = cur.find("var(", searchPos);
+        if (pos == std::string::npos) break;
+        const std::size_t end = cur.find(')', pos);
+        if (end == std::string::npos) break;
+        const std::string varName = Trim(cur.substr(pos + 4, end - pos - 4));
+        std::string replacement;
+        if (auto tit = m_themeTokens.find(m_theme); tit != m_themeTokens.end()) {
+            if (auto vit = tit->second.find(varName); vit != tit->second.end()) {
+                replacement = vit->second;
+            }
+        }
+        if (replacement.empty()) {
+            if (auto rit = m_rootTokens.find(varName); rit != m_rootTokens.end()) {
+                replacement = rit->second;
+            }
+        }
+        cur.replace(pos, end - pos + 1, replacement);
+        searchPos = (replacement.find("var(") != std::string::npos) ? pos : (pos + replacement.size());
+    }
+    return cur;
+}
+
+std::optional<Color> StyleSheet::ParseColorValue(std::string_view raw) const {
+    return ParseRawColor(ResolveTokenVars(raw));
+}
+
+void StyleSheet::ParseDeclaration(std::string_view rawKey, std::string_view rawVal, StyleProps& out) const {
+    const std::string key = ToLower(Trim(rawKey));
+    const std::string val = Trim(ResolveTokenVars(rawVal));
+    if (key.empty() || val.empty()) return;
+
+    const auto& reg = GetStylePropertyRegistry();
+    if (auto it = reg.parsers.find(key); it != reg.parsers.end()) {
+        it->second(val, out);
     }
 }
 
@@ -567,51 +737,11 @@ bool StyleSheet::ParseIntoInternal(std::string_view nssText) {
 }
 
 void StyleSheet::MergeProps(ComputedStyle& dst, const StyleProps& src) {
-    if (src.width) dst.width = *src.width;
-    if (src.height) dst.height = *src.height;
-    if (src.minWidth) dst.minWidth = *src.minWidth;
-    if (src.maxWidth) dst.maxWidth = *src.maxWidth;
-    if (src.minHeight) dst.minHeight = *src.minHeight;
-    if (src.maxHeight) dst.maxHeight = *src.maxHeight;
-    if (src.widthPercent) dst.widthPercent = *src.widthPercent;
-    if (src.heightPercent) dst.heightPercent = *src.heightPercent;
-    if (src.flexGrow) dst.flexGrow = *src.flexGrow;
-    if (src.flexShrink) dst.flexShrink = *src.flexShrink;
-    if (src.flexDirection) dst.flexDirection = *src.flexDirection;
-    if (src.alignItems) dst.alignItems = *src.alignItems;
-    if (src.justifyContent) dst.justifyContent = *src.justifyContent;
-    if (src.padding) dst.padding = *src.padding;
-    if (src.margin) dst.margin = *src.margin;
-    if (src.gap) dst.gap = *src.gap;
-
-    if (src.background) dst.background = *src.background;
-    if (src.backgroundGradient) dst.backgroundGradient = *src.backgroundGradient;
-    if (src.borderWidth) dst.borderWidth = *src.borderWidth;
-    if (src.borderColor) dst.borderColor = *src.borderColor;
-    if (src.specularRimTop) dst.specularRimTop = *src.specularRimTop;
-    if (src.specularRimBottom) dst.specularRimBottom = *src.specularRimBottom;
-    if (src.borderRadius) dst.borderRadius = *src.borderRadius;
-    if (src.shadowAmbient) dst.shadowAmbient = *src.shadowAmbient;
-    if (src.shadowContact) dst.shadowContact = *src.shadowContact;
-    if (src.backdropBlur) dst.backdropBlur = *src.backdropBlur;
-    if (src.backdropBlurSigma) dst.backdropBlurSigma = *src.backdropBlurSigma;
-    if (src.clipContent) dst.clipContent = *src.clipContent;
-
-    if (src.color) dst.color = *src.color;
-    if (src.fontFamily) dst.fontFamily = *src.fontFamily;
-    if (src.fontSize) dst.fontSize = *src.fontSize;
-    if (src.fontWeight) dst.fontWeight = *src.fontWeight;
-    if (src.textAlign) dst.textAlign = *src.textAlign;
-
-    if (src.opacity) dst.opacity = *src.opacity;
-    if (src.scale) dst.scale = *src.scale;
-    if (src.translateX) dst.translateX = *src.translateX;
-    if (src.translateY) dst.translateY = *src.translateY;
-
+    for (const auto mergeFn : GetStylePropertyRegistry().mergers) {
+        mergeFn(dst, src);
+    }
     if (!src.transitions.empty()) {
-        for (const auto& t : src.transitions) {
-            dst.transitions.push_back(t);
-        }
+        dst.transitions.insert(dst.transitions.end(), src.transitions.begin(), src.transitions.end());
     }
 }
 

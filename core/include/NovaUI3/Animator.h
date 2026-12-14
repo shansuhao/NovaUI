@@ -59,6 +59,8 @@ public:
     [[nodiscard]] bool IsActive() const noexcept;
 
 private:
+    friend struct AnimatorTrackTable;
+
     AnimatedColor m_bg;
     AnimatedColor m_color;
     AnimatedColor m_borderColor;

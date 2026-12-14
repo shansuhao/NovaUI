@@ -77,6 +77,8 @@ public:
         bool isDarkBackdrop = true);
 
 private:
+    friend struct D2DCommandVisitor;
+
     bool CreateTargetBitmapFromSwapChain();
     void ExecuteCommandList(ID2D1DeviceContext* dc, const RenderCommandList& commands, float dpiScale);
     void DrawSyntheticWallpaper(ID2D1DeviceContext* dc, float w, float h, bool isDark);
@@ -87,6 +89,25 @@ private:
         ID2D1DeviceContext* dc, const std::string& logicalName, Color tint, int pixelSize);
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> GetOrCreateNativeIcon(
         ID2D1DeviceContext* dc, const std::wstring& path, int iconIndex, int pixelSize);
+    ID2D1SolidColorBrush* AcquireSolidBrush(ID2D1DeviceContext* dc, const D2D1_COLOR_F& color);
+    ID2D1Effect* AcquireBlurEffect(ID2D1DeviceContext* dc);
+
+    struct TextFormatKey {
+        std::wstring family;
+        int sizeDeciPt{130};
+        FontWeight weight{FontWeight::Regular};
+        TextAlign align{TextAlign::Left};
+        bool operator==(const TextFormatKey&) const noexcept = default;
+    };
+    struct TextFormatKeyHash {
+        std::size_t operator()(const TextFormatKey& k) const noexcept {
+            std::size_t h = std::hash<std::wstring>{}(k.family);
+            h ^= std::hash<int>{}(k.sizeDeciPt) + 0x9e3779b9u + (h << 6) + (h >> 2);
+            h ^= std::hash<int>{}(static_cast<int>(k.weight)) + 0x9e3779b9u + (h << 6) + (h >> 2);
+            h ^= std::hash<int>{}(static_cast<int>(k.align)) + 0x9e3779b9u + (h << 6) + (h >> 2);
+            return h;
+        }
+    };
 
     bool m_comInitialized{false};
     bool m_coreReady{false};
@@ -109,8 +130,14 @@ private:
     Microsoft::WRL::ComPtr<IDCompositionVisual> m_dcompVisual;
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> m_targetBitmap;
 
-    // Caches
-    std::unordered_map<std::string, Microsoft::WRL::ComPtr<IDWriteTextFormat>> m_textFormatCache;
+    // Reusable hot-path D2D resources
+    ID2D1DeviceContext* m_solidBrushDc{nullptr};
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> m_solidBrush;
+    ID2D1DeviceContext* m_blurEffectDc{nullptr};
+    Microsoft::WRL::ComPtr<ID2D1Effect> m_blurEffect;
+
+    // Bounded caches
+    std::unordered_map<TextFormatKey, Microsoft::WRL::ComPtr<IDWriteTextFormat>, TextFormatKeyHash> m_textFormatCache;
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Bitmap1>> m_iconBitmapCache;
     std::uint64_t m_nextLayoutId{1};
     std::unordered_map<std::uint64_t, Microsoft::WRL::ComPtr<IDWriteTextLayout>> m_textLayoutCache;

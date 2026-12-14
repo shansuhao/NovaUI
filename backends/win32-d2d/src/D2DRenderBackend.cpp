@@ -67,6 +67,10 @@ D2DRenderBackend::~D2DRenderBackend() {
     m_dcompTarget.Reset();
     m_dcompDevice.Reset();
     m_swapChain.Reset();
+    m_blurEffect.Reset();
+    m_blurEffectDc = nullptr;
+    m_solidBrush.Reset();
+    m_solidBrushDc = nullptr;
     m_d2dContext.Reset();
     m_d2dDevice.Reset();
     m_d2dFactory.Reset();
@@ -83,9 +87,11 @@ D2DRenderBackend::~D2DRenderBackend() {
 bool D2DRenderBackend::InitializeCore() {
     if (m_coreReady) return true;
 
-    const HRESULT comHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    if (SUCCEEDED(comHr)) {
-        m_comInitialized = true;
+    if (!m_comInitialized) {
+        const HRESULT comHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (SUCCEEDED(comHr)) {
+            m_comInitialized = true;
+        }
     }
 
     // 1. Direct3D 11 device (BGRA support required for Direct2D & DirectComposition)
@@ -215,16 +221,19 @@ bool D2DRenderBackend::Resize(unsigned int widthPx, unsigned int heightPx) {
 
 ComPtr<IDWriteTextFormat> D2DRenderBackend::GetOrCreateTextFormat(
     const std::wstring& family, float size, FontWeight weight, TextAlign align) {
-    const std::string key = WideToUtf8(family) + "|" + std::to_string(static_cast<int>(size * 10.0f))
-        + "|" + std::to_string(static_cast<int>(weight)) + "|" + std::to_string(static_cast<int>(align));
+    const TextFormatKey key{
+        family.empty() ? std::wstring(L"Segoe UI Variable") : family,
+        static_cast<int>(size * 10.0f),
+        weight,
+        align
+    };
     if (auto it = m_textFormatCache.find(key); it != m_textFormatCache.end()) {
         return it->second;
     }
 
     ComPtr<IDWriteTextFormat> fmt;
-    const wchar_t* fam = family.empty() ? L"Segoe UI Variable" : family.c_str();
     if (FAILED(m_dwriteFactory->CreateTextFormat(
-            fam, nullptr, ToDWriteWeight(weight), DWRITE_FONT_STYLE_NORMAL,
+            key.family.c_str(), nullptr, ToDWriteWeight(weight), DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL, std::max(6.0f, size), L"zh-CN", &fmt))) {
         return nullptr;
     }
@@ -238,7 +247,11 @@ ComPtr<IDWriteTextFormat> D2DRenderBackend::GetOrCreateTextFormat(
         (void)fmt->SetTrimming(&trim, ellipsisSign.Get());
     }
 
-    m_textFormatCache[key] = fmt;
+    constexpr std::size_t kMaxTextFormats = 256;
+    if (m_textFormatCache.size() >= kMaxTextFormats) {
+        m_textFormatCache.clear();
+    }
+    m_textFormatCache.emplace(key, fmt);
     return fmt;
 }
 
@@ -338,12 +351,44 @@ ComPtr<ID2D1Bitmap1> D2DRenderBackend::GetOrCreateNativeIcon(
     return d2dBmp;
 }
 
-void D2DRenderBackend::ExecuteCommandList(
-    ID2D1DeviceContext* dc, const RenderCommandList& commands, float dpiScale) {
-    std::stack<TransformFrame> transformStack;
-    float currentOpacity = 1.0f;
+ID2D1SolidColorBrush* D2DRenderBackend::AcquireSolidBrush(ID2D1DeviceContext* dc, const D2D1_COLOR_F& color) {
+    if (!dc) return nullptr;
+    if (m_solidBrush && m_solidBrushDc == dc) {
+        m_solidBrush->SetColor(color);
+        return m_solidBrush.Get();
+    }
+    m_solidBrush.Reset();
+    m_solidBrushDc = nullptr;
+    if (FAILED(dc->CreateSolidColorBrush(color, &m_solidBrush))) {
+        return nullptr;
+    }
+    m_solidBrushDc = dc;
+    return m_solidBrush.Get();
+}
 
-    auto drawShadowPass = [&](const Rect& r, float radius, const ShadowSpec& sp) {
+ID2D1Effect* D2DRenderBackend::AcquireBlurEffect(ID2D1DeviceContext* dc) {
+    if (!dc) return nullptr;
+    if (m_blurEffect && m_blurEffectDc == dc) {
+        return m_blurEffect.Get();
+    }
+    m_blurEffect.Reset();
+    m_blurEffectDc = nullptr;
+    if (FAILED(dc->CreateEffect(CLSID_D2D1GaussianBlur, &m_blurEffect))) {
+        return nullptr;
+    }
+    m_blurEffectDc = dc;
+    return m_blurEffect.Get();
+}
+
+struct D2DCommandVisitor {
+    D2DRenderBackend& backend;
+    ID2D1DeviceContext* dc{nullptr};
+    float dpiScale{1.0f};
+    std::stack<TransformFrame> transformStack;
+    std::stack<bool> clipIsLayerStack;
+    float currentOpacity{1.0f};
+
+    void DrawShadowPass(const Rect& r, float radius, const ShadowSpec& sp) const {
         if (!sp.Active()) return;
         ComPtr<ID2D1CommandList> silList;
         if (FAILED(dc->CreateCommandList(&silList))) return;
@@ -352,186 +397,210 @@ void D2DRenderBackend::ExecuteCommandList(
         dc->GetTarget(&prevTarget);
         dc->SetTarget(silList.Get());
 
-        ComPtr<ID2D1SolidColorBrush> br;
-        if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(sp.color, currentOpacity), &br))) {
+        if (auto* br = backend.AcquireSolidBrush(dc, ToD2DColor(sp.color, currentOpacity))) {
             D2D1_ROUNDED_RECT rr{ToD2DRect(r), radius, radius};
-            dc->FillRoundedRectangle(rr, br.Get());
+            dc->FillRoundedRectangle(rr, br);
         }
         (void)silList->Close();
         dc->SetTarget(prevTarget.Get());
 
-        ComPtr<ID2D1Effect> blur;
-        if (SUCCEEDED(dc->CreateEffect(CLSID_D2D1GaussianBlur, &blur))) {
+        if (auto* blur = backend.AcquireBlurEffect(dc)) {
             blur->SetInput(0, silList.Get());
             const float sigma = std::max(1.0f, sp.blurRadius * 0.42f);
             (void)blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
             (void)blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_SOFT);
             (void)blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED);
-            dc->DrawImage(blur.Get(), D2D1::Point2F(sp.offsetX, sp.offsetY));
+            dc->DrawImage(blur, D2D1::Point2F(sp.offsetX, sp.offsetY));
+            blur->SetInput(0, nullptr);
         }
-    };
+    }
 
-    for (const auto& cmd : commands.Commands()) {
-        std::visit([&](const auto& c) {
-            using T = std::decay_t<decltype(c)>;
+    void operator()(const CmdShadow& c) const {
+        DrawShadowPass(c.rect, c.radius, c.ambient);
+        DrawShadowPass(c.rect, c.radius, c.contact);
+    }
 
-            if constexpr (std::is_same_v<T, CmdShadow>) {
-                drawShadowPass(c.rect, c.radius, c.ambient);
-                drawShadowPass(c.rect, c.radius, c.contact);
-            } else if constexpr (std::is_same_v<T, CmdBackdropHint>) {
-                // Subtle macOS glass sheen overlay (enhances vibrancy over real DComp & wallpaper capture)
-                D2D1_GRADIENT_STOP stops[2]{};
-                stops[0].position = 0.0f;
-                stops[0].color = c.isDark
-                    ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f * currentOpacity)
-                    : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.30f * currentOpacity);
-                stops[1].position = 1.0f;
-                stops[1].color = c.isDark
-                    ? D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.04f * currentOpacity)
-                    : D2D1::ColorF(0.92f, 0.94f, 0.98f, 0.10f * currentOpacity);
+    void operator()(const CmdBackdropHint& c) const {
+        D2D1_GRADIENT_STOP stops[2]{};
+        stops[0].position = 0.0f;
+        stops[0].color = c.isDark
+            ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f * currentOpacity)
+            : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.30f * currentOpacity);
+        stops[1].position = 1.0f;
+        stops[1].color = c.isDark
+            ? D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.04f * currentOpacity)
+            : D2D1::ColorF(0.92f, 0.94f, 0.98f, 0.10f * currentOpacity);
 
-                ComPtr<ID2D1GradientStopCollection> coll;
-                if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 2, &coll))) {
-                    ComPtr<ID2D1LinearGradientBrush> sheen;
-                    if (SUCCEEDED(dc->CreateLinearGradientBrush(
-                            D2D1::LinearGradientBrushProperties(
-                                D2D1::Point2F(c.rect.x, c.rect.y),
-                                D2D1::Point2F(c.rect.x, c.rect.y + c.rect.h)),
-                            coll.Get(), &sheen))) {
-                        dc->FillRoundedRectangle(D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), sheen.Get());
-                    }
-                }
-            } else if constexpr (std::is_same_v<T, CmdRoundedRect>) {
-                const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius);
+        ComPtr<ID2D1GradientStopCollection> coll;
+        if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 2, &coll))) {
+            ComPtr<ID2D1LinearGradientBrush> sheen;
+            if (SUCCEEDED(dc->CreateLinearGradientBrush(
+                    D2D1::LinearGradientBrushProperties(
+                        D2D1::Point2F(c.rect.x, c.rect.y),
+                        D2D1::Point2F(c.rect.x, c.rect.y + c.rect.h)),
+                    coll.Get(), &sheen))) {
+                dc->FillRoundedRectangle(D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), sheen.Get());
+            }
+        }
+    }
 
-                if (c.gradient.enabled) {
-                    D2D1_GRADIENT_STOP stops[2]{
-                        {0.0f, ToD2DColor(c.gradient.startColor, currentOpacity)},
-                        {1.0f, ToD2DColor(c.gradient.endColor, currentOpacity)}
-                    };
-                    ComPtr<ID2D1GradientStopCollection> coll;
-                    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 2, &coll))) {
-                        ComPtr<ID2D1LinearGradientBrush> grad;
-                        if (SUCCEEDED(dc->CreateLinearGradientBrush(
-                                D2D1::LinearGradientBrushProperties(
-                                    D2D1::Point2F(c.rect.x, c.rect.y),
-                                    D2D1::Point2F(c.rect.x, c.rect.y + c.rect.h)),
-                                coll.Get(), &grad))) {
-                            dc->FillRoundedRectangle(rr, grad.Get());
-                        }
-                    }
-                } else if (c.fill.a > 0) {
-                    ComPtr<ID2D1SolidColorBrush> br;
-                    if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.fill, currentOpacity), &br))) {
-                        dc->FillRoundedRectangle(rr, br.Get());
-                    }
-                }
+    void operator()(const CmdRoundedRect& c) const {
+        const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius);
 
-                // Directional 1px macOS inner specular rim (top catches light, fades softly downward)
-                if (c.specularRimTop.a > 0 || c.specularRimBottom.a > 0) {
-                    const D2D1_RECT_F inset = D2D1::RectF(
-                        c.rect.x + 0.75f, c.rect.y + 0.75f,
-                        c.rect.x + c.rect.w - 0.75f, c.rect.y + c.rect.h - 0.75f);
-                    const float innerR = std::max(0.0f, c.radius - 0.75f);
-                    D2D1_GRADIENT_STOP stops[3]{
-                        {0.0f,  ToD2DColor(c.specularRimTop, currentOpacity)},
-                        {0.35f, ToD2DColor(Color::Lerp(c.specularRimTop, c.specularRimBottom, 0.75f), currentOpacity)},
-                        {1.0f,  ToD2DColor(c.specularRimBottom, currentOpacity)}
-                    };
-                    ComPtr<ID2D1GradientStopCollection> coll;
-                    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 3, &coll))) {
-                        ComPtr<ID2D1LinearGradientBrush> rimBr;
-                        if (SUCCEEDED(dc->CreateLinearGradientBrush(
-                                D2D1::LinearGradientBrushProperties(
-                                    D2D1::Point2F(inset.left, inset.top),
-                                    D2D1::Point2F(inset.left, inset.bottom)),
-                                coll.Get(), &rimBr))) {
-                            dc->DrawRoundedRectangle(D2D1::RoundedRect(inset, innerR, innerR), rimBr.Get(), 1.0f);
-                        }
-                    }
-                }
-
-                if (c.borderWidth > 0.0f && c.borderColor.a > 0) {
-                    ComPtr<ID2D1SolidColorBrush> br;
-                    if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.borderColor, currentOpacity), &br))) {
-                        const float half = c.borderWidth * 0.5f;
-                        const D2D1_RECT_F brRect = D2D1::RectF(
-                            c.rect.x + half, c.rect.y + half,
-                            c.rect.x + c.rect.w - half, c.rect.y + c.rect.h - half);
-                        dc->DrawRoundedRectangle(
-                            D2D1::RoundedRect(brRect, std::max(0.0f, c.radius - half), std::max(0.0f, c.radius - half)),
-                            br.Get(), c.borderWidth);
-                    }
-                }
-            } else if constexpr (std::is_same_v<T, CmdLine>) {
-                ComPtr<ID2D1SolidColorBrush> br;
-                if (SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.color, currentOpacity), &br))) {
-                    dc->DrawLine(D2D1::Point2F(c.p0.x, c.p0.y), D2D1::Point2F(c.p1.x, c.p1.y), br.Get(), c.thickness);
-                }
-            } else if constexpr (std::is_same_v<T, CmdText>) {
-                auto fmt = GetOrCreateTextFormat(c.fontFamily, c.fontSize, c.weight, c.align);
-                ComPtr<ID2D1SolidColorBrush> br;
-                if (fmt && SUCCEEDED(dc->CreateSolidColorBrush(ToD2DColor(c.color, currentOpacity), &br))) {
-                    dc->DrawTextW(
-                        c.text.c_str(),
-                        static_cast<UINT32>(c.text.size()),
-                        fmt.Get(),
-                        ToD2DRect(c.rect),
-                        br.Get(),
-                        D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
-                }
-            } else if constexpr (std::is_same_v<T, CmdIcon>) {
-                const int px = static_cast<int>(std::ceil(std::max(c.rect.w, c.rect.h) * std::max(1.0f, dpiScale)));
-                ComPtr<ID2D1Bitmap1> bmp;
-                if (!c.nativeIconPath.empty()) {
-                    bmp = GetOrCreateNativeIcon(dc, c.nativeIconPath, c.nativeIconIndex, px);
-                }
-                if (!bmp && !c.logicalName.empty()) {
-                    bmp = GetOrCreateSvgIcon(dc, c.logicalName, c.tint, px);
-                }
-                if (bmp) {
-                    const float op = std::clamp(c.opacity * currentOpacity * (static_cast<float>(c.tint.a) / 255.0f), 0.0f, 1.0f);
-                    dc->DrawBitmap(bmp.Get(), ToD2DRect(c.rect), op, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-                }
-            } else if constexpr (std::is_same_v<T, CmdPushClip>) {
-                ComPtr<ID2D1RoundedRectangleGeometry> geom;
-                if (SUCCEEDED(m_d2dFactory->CreateRoundedRectangleGeometry(
-                        D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), &geom))) {
-                    dc->PushLayer(
-                        D2D1::LayerParameters1(
-                            ToD2DRect(c.rect),
-                            geom.Get(),
-                            D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                            D2D1::IdentityMatrix(),
-                            1.0f,
-                            nullptr,
-                            D2D1_LAYER_OPTIONS1_NONE),
-                        nullptr);
-                } else {
-                    dc->PushAxisAlignedClip(ToD2DRect(c.rect), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-                }
-            } else if constexpr (std::is_same_v<T, CmdPopClip>) {
-                dc->PopLayer();
-            } else if constexpr (std::is_same_v<T, CmdPushTransform>) {
-                TransformFrame frame;
-                dc->GetTransform(&frame.prevTransform);
-                frame.prevOpacity = currentOpacity;
-                transformStack.push(frame);
-
-                const D2D1_MATRIX_3X2_F scaleM = D2D1::Matrix3x2F::Scale(
-                    c.scale, c.scale, D2D1::Point2F(c.origin.x, c.origin.y));
-                const D2D1_MATRIX_3X2_F transM = D2D1::Matrix3x2F::Translation(c.translateX, c.translateY);
-                dc->SetTransform(scaleM * transM * frame.prevTransform);
-                currentOpacity = std::clamp(currentOpacity * c.opacity, 0.0f, 1.0f);
-            } else if constexpr (std::is_same_v<T, CmdPopTransform>) {
-                if (!transformStack.empty()) {
-                    const auto f = transformStack.top();
-                    transformStack.pop();
-                    dc->SetTransform(f.prevTransform);
-                    currentOpacity = f.prevOpacity;
+        if (c.gradient.enabled) {
+            D2D1_GRADIENT_STOP stops[2]{
+                {0.0f, ToD2DColor(c.gradient.startColor, currentOpacity)},
+                {1.0f, ToD2DColor(c.gradient.endColor, currentOpacity)}
+            };
+            ComPtr<ID2D1GradientStopCollection> coll;
+            if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 2, &coll))) {
+                ComPtr<ID2D1LinearGradientBrush> grad;
+                if (SUCCEEDED(dc->CreateLinearGradientBrush(
+                        D2D1::LinearGradientBrushProperties(
+                            D2D1::Point2F(c.rect.x, c.rect.y),
+                            D2D1::Point2F(c.rect.x, c.rect.y + c.rect.h)),
+                        coll.Get(), &grad))) {
+                    dc->FillRoundedRectangle(rr, grad.Get());
                 }
             }
-        }, cmd);
+        } else if (c.fill.a > 0) {
+            if (auto* br = backend.AcquireSolidBrush(dc, ToD2DColor(c.fill, currentOpacity))) {
+                dc->FillRoundedRectangle(rr, br);
+            }
+        }
+
+        if (c.specularRimTop.a > 0 || c.specularRimBottom.a > 0) {
+            const D2D1_RECT_F inset = D2D1::RectF(
+                c.rect.x + 0.75f, c.rect.y + 0.75f,
+                c.rect.x + c.rect.w - 0.75f, c.rect.y + c.rect.h - 0.75f);
+            const float innerR = std::max(0.0f, c.radius - 0.75f);
+            D2D1_GRADIENT_STOP stops[3]{
+                {0.0f,  ToD2DColor(c.specularRimTop, currentOpacity)},
+                {0.35f, ToD2DColor(Color::Lerp(c.specularRimTop, c.specularRimBottom, 0.75f), currentOpacity)},
+                {1.0f,  ToD2DColor(c.specularRimBottom, currentOpacity)}
+            };
+            ComPtr<ID2D1GradientStopCollection> coll;
+            if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 3, &coll))) {
+                ComPtr<ID2D1LinearGradientBrush> rimBr;
+                if (SUCCEEDED(dc->CreateLinearGradientBrush(
+                        D2D1::LinearGradientBrushProperties(
+                            D2D1::Point2F(inset.left, inset.top),
+                            D2D1::Point2F(inset.left, inset.bottom)),
+                        coll.Get(), &rimBr))) {
+                    dc->DrawRoundedRectangle(D2D1::RoundedRect(inset, innerR, innerR), rimBr.Get(), 1.0f);
+                }
+            }
+        }
+
+        if (c.borderWidth > 0.0f && c.borderColor.a > 0) {
+            if (auto* br = backend.AcquireSolidBrush(dc, ToD2DColor(c.borderColor, currentOpacity))) {
+                const float half = c.borderWidth * 0.5f;
+                const D2D1_RECT_F brRect = D2D1::RectF(
+                    c.rect.x + half, c.rect.y + half,
+                    c.rect.x + c.rect.w - half, c.rect.y + c.rect.h - half);
+                dc->DrawRoundedRectangle(
+                    D2D1::RoundedRect(brRect, std::max(0.0f, c.radius - half), std::max(0.0f, c.radius - half)),
+                    br, c.borderWidth);
+            }
+        }
+    }
+
+    void operator()(const CmdLine& c) const {
+        if (auto* br = backend.AcquireSolidBrush(dc, ToD2DColor(c.color, currentOpacity))) {
+            dc->DrawLine(D2D1::Point2F(c.p0.x, c.p0.y), D2D1::Point2F(c.p1.x, c.p1.y), br, c.thickness);
+        }
+    }
+
+    void operator()(const CmdText& c) const {
+        auto fmt = backend.GetOrCreateTextFormat(c.fontFamily, c.fontSize, c.weight, c.align);
+        if (fmt) {
+            if (auto* br = backend.AcquireSolidBrush(dc, ToD2DColor(c.color, currentOpacity))) {
+                dc->DrawTextW(
+                    c.text.c_str(),
+                    static_cast<UINT32>(c.text.size()),
+                    fmt.Get(),
+                    ToD2DRect(c.rect),
+                    br,
+                    D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+            }
+        }
+    }
+
+    void operator()(const CmdIcon& c) const {
+        const int px = static_cast<int>(std::ceil(std::max(c.rect.w, c.rect.h) * std::max(1.0f, dpiScale)));
+        ComPtr<ID2D1Bitmap1> bmp;
+        if (!c.nativeIconPath.empty()) {
+            bmp = backend.GetOrCreateNativeIcon(dc, c.nativeIconPath, c.nativeIconIndex, px);
+        }
+        if (!bmp && !c.logicalName.empty()) {
+            bmp = backend.GetOrCreateSvgIcon(dc, c.logicalName, c.tint, px);
+        }
+        if (bmp) {
+            const float op = std::clamp(c.opacity * currentOpacity * (static_cast<float>(c.tint.a) / 255.0f), 0.0f, 1.0f);
+            dc->DrawBitmap(bmp.Get(), ToD2DRect(c.rect), op, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        }
+    }
+
+    void operator()(const CmdPushClip& c) {
+        ComPtr<ID2D1RoundedRectangleGeometry> geom;
+        if (SUCCEEDED(backend.m_d2dFactory->CreateRoundedRectangleGeometry(
+                D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), &geom))) {
+            dc->PushLayer(
+                D2D1::LayerParameters1(
+                    ToD2DRect(c.rect),
+                    geom.Get(),
+                    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    D2D1::IdentityMatrix(),
+                    1.0f,
+                    nullptr,
+                    D2D1_LAYER_OPTIONS1_NONE),
+                nullptr);
+            clipIsLayerStack.push(true);
+        } else {
+            dc->PushAxisAlignedClip(ToD2DRect(c.rect), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            clipIsLayerStack.push(false);
+        }
+    }
+
+    void operator()(const CmdPopClip&) {
+        if (clipIsLayerStack.empty()) return;
+        const bool isLayer = clipIsLayerStack.top();
+        clipIsLayerStack.pop();
+        if (isLayer) {
+            dc->PopLayer();
+        } else {
+            dc->PopAxisAlignedClip();
+        }
+    }
+
+    void operator()(const CmdPushTransform& c) {
+        TransformFrame frame;
+        dc->GetTransform(&frame.prevTransform);
+        frame.prevOpacity = currentOpacity;
+        transformStack.push(frame);
+
+        const D2D1_MATRIX_3X2_F scaleM = D2D1::Matrix3x2F::Scale(
+            c.scale, c.scale, D2D1::Point2F(c.origin.x, c.origin.y));
+        const D2D1_MATRIX_3X2_F transM = D2D1::Matrix3x2F::Translation(c.translateX, c.translateY);
+        dc->SetTransform(scaleM * transM * frame.prevTransform);
+        currentOpacity = std::clamp(currentOpacity * c.opacity, 0.0f, 1.0f);
+    }
+
+    void operator()(const CmdPopTransform&) {
+        if (!transformStack.empty()) {
+            const auto f = transformStack.top();
+            transformStack.pop();
+            dc->SetTransform(f.prevTransform);
+            currentOpacity = f.prevOpacity;
+        }
+    }
+};
+
+void D2DRenderBackend::ExecuteCommandList(
+    ID2D1DeviceContext* dc, const RenderCommandList& commands, float dpiScale) {
+    D2DCommandVisitor visitor{*this, dc, dpiScale, {}, {}, 1.0f};
+    for (const auto& cmd : commands.Commands()) {
+        std::visit(visitor, cmd);
     }
 }
 

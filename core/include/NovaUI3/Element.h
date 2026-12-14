@@ -167,12 +167,39 @@ private:
         float height,
         YGMeasureMode heightMode);
 
+    struct TextMeasureStamp {
+        std::wstring text;
+        std::wstring placeholder;
+        std::wstring fontFamily;
+        float fontSize{-1.0f};
+        FontWeight fontWeight{FontWeight::Regular};
+        bool valid{false};
+
+        bool Matches(const UIElement& el) const noexcept {
+            return valid
+                && text == el.text
+                && placeholder == el.placeholder
+                && fontFamily == el.resolvedStyle.fontFamily
+                && fontSize == el.resolvedStyle.fontSize
+                && fontWeight == el.resolvedStyle.fontWeight;
+        }
+        void Capture(const UIElement& el) {
+            text = el.text;
+            placeholder = el.placeholder;
+            fontFamily = el.resolvedStyle.fontFamily;
+            fontSize = el.resolvedStyle.fontSize;
+            fontWeight = el.resolvedStyle.fontWeight;
+            valid = true;
+        }
+    };
+
     YGNodeRef m_ygNode{nullptr};
     ElementHandleRegistry* m_registry{nullptr};
     UIElement* m_parent{nullptr};
     std::vector<std::shared_ptr<UIElement>> m_children;
     Rect m_layoutRect{};
     IRenderBackend* m_measureBackend{nullptr};
+    TextMeasureStamp m_textMeasureStamp;
     SubscriptionScope m_subs;
 };
 

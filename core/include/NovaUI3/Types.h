@@ -212,7 +212,27 @@ using ParamBag = std::unordered_map<std::string, Variant>;
         if constexpr (std::is_same_v<T, std::monostate>) return false;
         else if constexpr (std::is_same_v<T, bool>) return val;
         else if constexpr (std::is_arithmetic_v<T>) return val != static_cast<T>(0);
-        else return !val.empty() && val != decltype(val){};
+        else if constexpr (std::is_same_v<T, std::string>) {
+            std::string s;
+            s.reserve(val.size());
+            for (unsigned char c : val) {
+                if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+                    s.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? (c - 'A' + 'a') : c));
+                }
+            }
+            return !s.empty() && s != "false" && s != "0";
+        } else if constexpr (std::is_same_v<T, std::wstring>) {
+            std::wstring s;
+            s.reserve(val.size());
+            for (wchar_t c : val) {
+                if (c != L' ' && c != L'\t' && c != L'\r' && c != L'\n') {
+                    s.push_back(c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c - L'A' + L'a') : c);
+                }
+            }
+            return !s.empty() && s != L"false" && s != L"0";
+        } else {
+            return false;
+        }
     }, v);
 }
 
@@ -221,7 +241,7 @@ using ParamBag = std::unordered_map<std::string, Variant>;
         using T = std::decay_t<decltype(val)>;
         if constexpr (std::is_same_v<T, bool>) return val ? 1.0f : 0.0f;
         else if constexpr (std::is_arithmetic_v<T>) return static_cast<float>(val);
-        else if constexpr (std::is_same_v<T, std::string>) {
+        else if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::wstring>) {
             try { return std::stof(val); } catch (...) { return fallback; }
         } else {
             return fallback;

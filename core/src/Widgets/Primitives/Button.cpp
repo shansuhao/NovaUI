@@ -1,10 +1,12 @@
 #include "NovaUI3/Widgets/Primitives/Button.h"
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
+#include "NovaUI3/Widgets/Button.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
-ButtonWidget::ButtonWidget() : UIElement("Button", ElementType::Button) {
+ButtonWidget::ButtonWidget() : UIElement(std::string(generated::ButtonGen::kTagName), ElementType::Button) {
     interactive = true;
     focusable = true;
 }
@@ -22,7 +24,7 @@ void ButtonWidget::SetVariant(std::string_view variant) {
 
 bool ButtonWidget::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "Variant") {
+    if (name == generated::ButtonGen::Props::kVariant) {
         SetVariant(evalVal);
         return true;
     }
@@ -53,3 +55,5 @@ bool ButtonWidget::OnClickActivate() {
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(Button, ::novaui3::ButtonWidget, "Button")

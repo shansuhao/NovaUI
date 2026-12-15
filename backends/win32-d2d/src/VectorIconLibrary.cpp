@@ -167,9 +167,30 @@ const std::unordered_map<std::string_view, IconDef>& IconTable() {
     return kIcons;
 }
 
+struct CustomIconDef {
+    std::string svg;
+    bool isFullDocument{false};
+};
+
+std::unordered_map<std::string, CustomIconDef>& CustomIconTable() {
+    static std::unordered_map<std::string, CustomIconDef> s_custom;
+    return s_custom;
+}
+
 } // namespace
 
+void RegisterVectorIcon(std::string logicalName, std::string svgBody, bool isFullDocument) {
+    if (logicalName.empty() || svgBody.empty()) return;
+    CustomIconTable()[std::move(logicalName)] = CustomIconDef{std::move(svgBody), isFullDocument};
+}
+
 std::string GetVectorIconSvg(std::string_view name, std::string_view strokeHex) {
+    const auto& custom = CustomIconTable();
+    if (auto cit = custom.find(std::string(name)); cit != custom.end()) {
+        return cit->second.isFullDocument
+            ? ExpandColorToken(cit->second.svg, strokeHex)
+            : WrapSvg(cit->second.svg, strokeHex);
+    }
     const auto& table = IconTable();
     if (auto it = table.find(name); it != table.end()) {
         return it->second.isFullDocument

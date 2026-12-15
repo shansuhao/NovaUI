@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/CheckBox.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -22,12 +23,13 @@ void CheckBoxWidget::SetCheckState(CheckState state, bool notify) {
 
 bool CheckBoxWidget::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "IsThreeState" || name == "ThreeState") {
+    using Props = generated::CheckBoxGen::Props;
+    if (name == Props::kIsThreeState || name == "ThreeState") {
         const std::string low = ToLower(evalVal);
         m_isThreeState = (low == "true" || low == "1");
         return true;
     }
-    if (name == "State") {
+    if (name == Props::kState) {
         const std::string low = ToLower(evalVal);
         if (low == "indeterminate") SetCheckState(CheckState::Indeterminate, false);
         else if (low == "checked" || low == "true" || low == "1") SetCheckState(CheckState::Checked, false);
@@ -97,3 +99,5 @@ void CheckBoxWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(CheckBox, ::novaui3::CheckBoxWidget, "CheckBox", {"Checkbox"})

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/DockPanel.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -76,3 +77,5 @@ bool DockPanel::OnCustomArrange(const Rect& bounds, IRenderBackend* backend) {
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(DockPanel, ::novaui3::DockPanel, "DockPanel")

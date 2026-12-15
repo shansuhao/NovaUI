@@ -27,21 +27,36 @@ std::string SerializeNodeXml(const pugi::xml_node& node) {
 }
 
 ElementType TagToElementType(std::string_view tag) {
-    if (tag == "Border") return ElementType::Border;
-    if (tag == "VStack" || tag == "StackPanel") return ElementType::VStack;
-    if (tag == "HStack") return ElementType::HStack;
-    if (tag == "Text" || tag == "Label") return ElementType::Text;
-    if (tag == "Icon") return ElementType::Icon;
-    if (tag == "Button") return ElementType::Button;
-    if (tag == "TextInput" || tag == "SearchInput") return ElementType::TextInput;
-    if (tag == "ToggleSwitch" || tag == "Toggle") return ElementType::ToggleSwitch;
-    if (tag == "Slider") return ElementType::Slider;
-    if (tag == "Divider") return ElementType::Divider;
-    if (tag == "ScrollView") return ElementType::ScrollView;
-    if (tag == "VirtualizingList") return ElementType::VirtualizingList;
-    if (tag == "ItemsControl") return ElementType::ItemsControl;
-    if (tag == "Slot") return ElementType::Slot;
+    static const std::unordered_map<std::string_view, ElementType> kTagMap = {
+        {"Border", ElementType::Border},
+        {"VStack", ElementType::VStack},
+        {"StackPanel", ElementType::VStack},
+        {"HStack", ElementType::HStack},
+        {"Text", ElementType::Text},
+        {"Label", ElementType::Text},
+        {"Icon", ElementType::Icon},
+        {"Button", ElementType::Button},
+        {"TextInput", ElementType::TextInput},
+        {"SearchInput", ElementType::TextInput},
+        {"ToggleSwitch", ElementType::ToggleSwitch},
+        {"Toggle", ElementType::ToggleSwitch},
+        {"Slider", ElementType::Slider},
+        {"Divider", ElementType::Divider},
+        {"ScrollView", ElementType::ScrollView},
+        {"VirtualizingList", ElementType::VirtualizingList},
+        {"ItemsControl", ElementType::ItemsControl},
+        {"Slot", ElementType::Slot},
+    };
+    if (auto it = kTagMap.find(tag); it != kTagMap.end()) return it->second;
     return ElementType::Box;
+}
+
+std::optional<std::string> ExtractBindingKey(std::string_view rawVal) {
+    const std::string tr = Trim(rawVal);
+    if (!tr.starts_with("{Binding ") || tr.back() != '}') return std::nullopt;
+    std::string key = Trim(tr.substr(9, tr.size() - 10));
+    if (auto comma = key.find(','); comma != std::string::npos) key = Trim(key.substr(0, comma));
+    return key.empty() ? std::nullopt : std::optional<std::string>(std::move(key));
 }
 
 } // namespace
@@ -467,6 +482,118 @@ std::shared_ptr<UIElement> UIDocument::BuildNode(const pugi::xml_node& node, con
     std::string keyField;
     std::string slotName;
 
+    struct AttrBindCtx {
+        UIDocument& doc;
+        const std::shared_ptr<UIElement>& elem;
+        ElementType et;
+        std::string_view rawVal;
+        const std::string& evalVal;
+        std::string& itemsSourceKey;
+        std::string& keyField;
+        std::string& slotName;
+
+        void SubscribeBinding(const char* storeParamKey, std::function<void(UIElement&, const Variant&)> onUpdate, bool dirtyLayout) const {
+            if (!doc.m_viewModel) return;
+            const auto key = ExtractBindingKey(rawVal);
+            if (!key) return;
+            auto acc = doc.m_viewModel->FindProp(*key);
+            if (!acc) return;
+            if (storeParamKey) elem->params[storeParamKey] = *key;
+            UIDocument* docPtr = &doc;
+            elem->AddSubscription(acc->Subscribe(
+                [docPtr, w = std::weak_ptr<UIElement>(elem), cb = std::move(onUpdate), dirtyLayout](const Variant& v) {
+                    if (auto e = w.lock()) {
+                        cb(*e, v);
+                        if (dirtyLayout) docPtr->m_layoutDirty = true;
+                        docPtr->m_dirty = true;
+                    }
+                }));
+        }
+    };
+
+    using AttrBinderFn = void (*)(const AttrBindCtx&);
+    static const std::unordered_map<std::string_view, AttrBinderFn> kAttrBinders = {
+        {"Id", [](const AttrBindCtx& c) { c.elem->id = c.evalVal; }},
+        {"id", [](const AttrBindCtx& c) { c.elem->id = c.evalVal; }},
+        {"Class", [](const AttrBindCtx& c) {
+            auto cls = SplitClasses(c.evalVal);
+            c.elem->classes.insert(c.elem->classes.end(), cls.begin(), cls.end());
+        }},
+        {"class", [](const AttrBindCtx& c) {
+            auto cls = SplitClasses(c.evalVal);
+            c.elem->classes.insert(c.elem->classes.end(), cls.begin(), cls.end());
+        }},
+        {"Text", [](const AttrBindCtx& c) {
+            c.elem->text = Utf8ToWide(c.evalVal);
+            c.SubscribeBinding(nullptr, [](UIElement& e, const Variant& v) { e.text = VariantToWide(v); }, true);
+        }},
+        {"text", [](const AttrBindCtx& c) {
+            c.elem->text = Utf8ToWide(c.evalVal);
+            c.SubscribeBinding(nullptr, [](UIElement& e, const Variant& v) { e.text = VariantToWide(v); }, true);
+        }},
+        {"Placeholder", [](const AttrBindCtx& c) { c.elem->placeholder = Utf8ToWide(c.evalVal); }},
+        {"Tooltip", [](const AttrBindCtx& c) { c.elem->tooltip = Utf8ToWide(c.evalVal); }},
+        {"Icon", [](const AttrBindCtx& c) { c.elem->iconName = c.evalVal; }},
+        {"Source", [](const AttrBindCtx& c) { c.elem->iconName = c.evalVal; }},
+        {"NativeIconPath", [](const AttrBindCtx& c) { c.elem->nativeIconPath = Utf8ToWide(c.evalVal); }},
+        {"Visible", [](const AttrBindCtx& c) {
+            c.elem->visible = !(c.evalVal == "false" || c.evalVal == "0" || c.evalVal.empty());
+            c.SubscribeBinding(nullptr, [](UIElement& e, const Variant& v) { e.visible = VariantToBool(v); }, true);
+        }},
+        {"Enabled", [](const AttrBindCtx& c) { c.elem->enabled = !(c.evalVal == "false" || c.evalVal == "0"); }},
+        {"Interactive", [](const AttrBindCtx& c) { c.elem->interactive = (c.evalVal == "true" || c.evalVal == "1"); }},
+        {"Focusable", [](const AttrBindCtx& c) { c.elem->focusable = (c.evalVal == "true" || c.evalVal == "1"); }},
+        {"Width", [](const AttrBindCtx& c) {
+            if (c.evalVal.ends_with("%")) c.elem->inlineStyle.widthPercent = VariantToFloat(c.evalVal.substr(0, c.evalVal.size() - 1));
+            else if (!c.evalVal.empty()) c.elem->inlineStyle.width = VariantToFloat(c.evalVal);
+        }},
+        {"Height", [](const AttrBindCtx& c) {
+            if (c.evalVal.ends_with("%")) c.elem->inlineStyle.heightPercent = VariantToFloat(c.evalVal.substr(0, c.evalVal.size() - 1));
+            else if (!c.evalVal.empty()) c.elem->inlineStyle.height = VariantToFloat(c.evalVal);
+        }},
+        {"Gap", [](const AttrBindCtx& c) { c.elem->inlineStyle.gap = VariantToFloat(c.evalVal); }},
+        {"FlexGrow", [](const AttrBindCtx& c) { c.elem->inlineStyle.flexGrow = VariantToFloat(c.evalVal); }},
+        {"CornerRadius", [](const AttrBindCtx& c) { c.elem->inlineStyle.borderRadius = VariantToFloat(c.evalVal); }},
+        {"Radius", [](const AttrBindCtx& c) { c.elem->inlineStyle.borderRadius = VariantToFloat(c.evalVal); }},
+        {"Color", [](const AttrBindCtx& c) {
+            if (auto col = c.doc.m_styleSheet.ParseColorValue(c.evalVal)) c.elem->inlineStyle.color = *col;
+        }},
+        {"Background", [](const AttrBindCtx& c) {
+            if (auto col = c.doc.m_styleSheet.ParseColorValue(c.evalVal)) c.elem->inlineStyle.background = *col;
+        }},
+        {"FontSize", [](const AttrBindCtx& c) { c.elem->inlineStyle.fontSize = VariantToFloat(c.evalVal, 13.0f); }},
+        {"OnClick", [](const AttrBindCtx& c) { c.elem->interactive = true; c.doc.ParseEventBinding(c.evalVal, c.elem->onClick); }},
+        {"Command", [](const AttrBindCtx& c) { c.elem->interactive = true; c.doc.ParseEventBinding(c.evalVal, c.elem->onClick); }},
+        {"OnRightClick", [](const AttrBindCtx& c) { c.elem->interactive = true; c.doc.ParseEventBinding(c.evalVal, c.elem->onRightClick); }},
+        {"OnMouseEnter", [](const AttrBindCtx& c) { c.elem->interactive = true; c.doc.ParseEventBinding(c.evalVal, c.elem->onMouseEnter); }},
+        {"OnMouseLeave", [](const AttrBindCtx& c) { c.elem->interactive = true; c.doc.ParseEventBinding(c.evalVal, c.elem->onMouseLeave); }},
+        {"OnMouseRelease", [](const AttrBindCtx& c) { c.elem->interactive = true; c.doc.ParseEventBinding(c.evalVal, c.elem->onMouseRelease); }},
+        {"OnSubmit", [](const AttrBindCtx& c) { c.doc.ParseEventBinding(c.evalVal, c.elem->onSubmit); }},
+        {"OnChange", [](const AttrBindCtx& c) { c.doc.ParseEventBinding(c.evalVal, c.elem->onChange); }},
+        {"OnDrop", [](const AttrBindCtx& c) { c.doc.ParseEventBinding(c.evalVal, c.elem->onDrop); }},
+        {"Selected", [](const AttrBindCtx& c) { c.elem->selected = (c.evalVal == "true" || c.evalVal == "1"); }},
+        {"Checked", [](const AttrBindCtx& c) {
+            c.elem->checked = (c.evalVal == "true" || c.evalVal == "1");
+            c.elem->toggleAnim = c.elem->checked ? 1.0f : 0.0f;
+            c.SubscribeBinding("__bindChecked", [](UIElement& e, const Variant& v) { e.checked = VariantToBool(v); }, false);
+        }},
+        {"Value", [](const AttrBindCtx& c) {
+            c.elem->sliderValue = VariantToFloat(c.evalVal, 0.5f);
+            c.SubscribeBinding("__bindValue", [](UIElement& e, const Variant& v) { e.sliderValue = VariantToFloat(v, e.sliderValue); }, false);
+        }},
+        {"Min", [](const AttrBindCtx& c) { c.elem->sliderMin = VariantToFloat(c.evalVal, 0.0f); }},
+        {"Max", [](const AttrBindCtx& c) { c.elem->sliderMax = VariantToFloat(c.evalVal, 1.0f); }},
+        {"ItemHeight", [](const AttrBindCtx& c) { c.elem->virtualItemHeight = std::max(8.0f, VariantToFloat(c.evalVal, 32.0f)); }},
+        {"KeyField", [](const AttrBindCtx& c) { c.keyField = c.evalVal; }},
+        {"ItemsSource", [](const AttrBindCtx& c) {
+            if (auto key = ExtractBindingKey(c.rawVal)) c.itemsSourceKey = *key;
+        }},
+        {"Name", [](const AttrBindCtx& c) {
+            if (c.et == ElementType::Slot) c.slotName = c.evalVal;
+            else c.elem->params["Name"] = c.evalVal;
+        }},
+    };
+
     for (const auto& attr : node.attributes()) {
         const std::string name = attr.name();
         const std::string rawVal = attr.value();
@@ -475,150 +602,11 @@ std::shared_ptr<UIElement> UIDocument::BuildNode(const pugi::xml_node& node, con
         if (elem->ApplyXmlAttribute(name, evalVal, m_styleSheet)) {
             continue;
         }
-
-        if (name == "Id" || name == "id") {
-            elem->id = evalVal;
-        } else if (name == "Class" || name == "class") {
-            auto cls = SplitClasses(evalVal);
-            elem->classes.insert(elem->classes.end(), cls.begin(), cls.end());
-        } else if (name == "Text" || name == "text") {
-            elem->text = Utf8ToWide(evalVal);
-            // Live {Binding Key} subscription
-            const std::string tr = Trim(rawVal);
-            if (tr.starts_with("{Binding ") && tr.back() == '}' && m_viewModel) {
-                std::string key = Trim(tr.substr(9, tr.size() - 10));
-                if (auto comma = key.find(','); comma != std::string::npos) key = Trim(key.substr(0, comma));
-                if (auto acc = m_viewModel->FindProp(key)) {
-                    elem->AddSubscription(acc->Subscribe([this, w = std::weak_ptr<UIElement>(elem)](const Variant& v) {
-                        if (auto e = w.lock()) {
-                            e->text = VariantToWide(v);
-                            m_layoutDirty = true;
-                            m_dirty = true;
-                        }
-                    }));
-                }
-            }
-        } else if (name == "Placeholder") {
-            elem->placeholder = Utf8ToWide(evalVal);
-        } else if (name == "Tooltip") {
-            elem->tooltip = Utf8ToWide(evalVal);
-        } else if (name == "Icon" || name == "Source") {
-            elem->iconName = evalVal;
-        } else if (name == "NativeIconPath") {
-            elem->nativeIconPath = Utf8ToWide(evalVal);
-        } else if (name == "Visible") {
-            elem->visible = !(evalVal == "false" || evalVal == "0" || evalVal.empty());
-            const std::string tr = Trim(rawVal);
-            if (tr.starts_with("{Binding ") && tr.back() == '}' && m_viewModel) {
-                std::string key = Trim(tr.substr(9, tr.size() - 10));
-                if (auto acc = m_viewModel->FindProp(key)) {
-                    elem->AddSubscription(acc->Subscribe([this, w = std::weak_ptr<UIElement>(elem)](const Variant& v) {
-                        if (auto e = w.lock()) {
-                            e->visible = VariantToBool(v);
-                            m_layoutDirty = true;
-                            m_dirty = true;
-                        }
-                    }));
-                }
-            }
-        } else if (name == "Enabled") {
-            elem->enabled = !(evalVal == "false" || evalVal == "0");
-        } else if (name == "Interactive") {
-            elem->interactive = (evalVal == "true" || evalVal == "1");
-        } else if (name == "Focusable") {
-            elem->focusable = (evalVal == "true" || evalVal == "1");
-        } else if (name == "Width") {
-            if (evalVal.ends_with("%")) elem->inlineStyle.widthPercent = VariantToFloat(evalVal.substr(0, evalVal.size() - 1));
-            else if (!evalVal.empty()) elem->inlineStyle.width = VariantToFloat(evalVal);
-        } else if (name == "Height") {
-            if (evalVal.ends_with("%")) elem->inlineStyle.heightPercent = VariantToFloat(evalVal.substr(0, evalVal.size() - 1));
-            else if (!evalVal.empty()) elem->inlineStyle.height = VariantToFloat(evalVal);
-        } else if (name == "Gap") {
-            elem->inlineStyle.gap = VariantToFloat(evalVal);
-        } else if (name == "FlexGrow") {
-            elem->inlineStyle.flexGrow = VariantToFloat(evalVal);
-        } else if (name == "CornerRadius" || name == "Radius") {
-            elem->inlineStyle.borderRadius = VariantToFloat(evalVal);
-        } else if (name == "Color") {
-            if (auto c = m_styleSheet.ParseColorValue(evalVal)) elem->inlineStyle.color = *c;
-        } else if (name == "Background") {
-            if (auto c = m_styleSheet.ParseColorValue(evalVal)) elem->inlineStyle.background = *c;
-        } else if (name == "FontSize") {
-            elem->inlineStyle.fontSize = VariantToFloat(evalVal, 13.0f);
-        } else if (name == "OnClick" || name == "Command") {
-            elem->interactive = true;
-            ParseEventBinding(evalVal, elem->onClick);
-        } else if (name == "OnRightClick") {
-            elem->interactive = true;
-            ParseEventBinding(evalVal, elem->onRightClick);
-        } else if (name == "OnMouseEnter") {
-            elem->interactive = true;
-            ParseEventBinding(evalVal, elem->onMouseEnter);
-        } else if (name == "OnMouseLeave") {
-            elem->interactive = true;
-            ParseEventBinding(evalVal, elem->onMouseLeave);
-        } else if (name == "OnMouseRelease") {
-            elem->interactive = true;
-            ParseEventBinding(evalVal, elem->onMouseRelease);
-        } else if (name == "OnSubmit") {
-            ParseEventBinding(evalVal, elem->onSubmit);
-        } else if (name == "OnChange") {
-            ParseEventBinding(evalVal, elem->onChange);
-        } else if (name == "OnDrop") {
-            ParseEventBinding(evalVal, elem->onDrop);
-        } else if (name == "Selected") {
-            elem->selected = (evalVal == "true" || evalVal == "1");
-        } else if (name == "Checked") {
-            elem->checked = (evalVal == "true" || evalVal == "1");
-            elem->toggleAnim = elem->checked ? 1.0f : 0.0f;
-            const std::string tr = Trim(rawVal);
-            if (tr.starts_with("{Binding ") && tr.back() == '}' && m_viewModel) {
-                std::string key = Trim(tr.substr(9, tr.size() - 10));
-                if (auto acc = m_viewModel->FindProp(key)) {
-                    elem->params["__bindChecked"] = key;
-                    elem->AddSubscription(acc->Subscribe([this, w = std::weak_ptr<UIElement>(elem)](const Variant& v) {
-                        if (auto e = w.lock()) {
-                            e->checked = VariantToBool(v);
-                            m_dirty = true;
-                        }
-                    }));
-                }
-            }
-        } else if (name == "Value") {
-            elem->sliderValue = VariantToFloat(evalVal, 0.5f);
-            const std::string tr = Trim(rawVal);
-            if (tr.starts_with("{Binding ") && tr.back() == '}' && m_viewModel) {
-                std::string key = Trim(tr.substr(9, tr.size() - 10));
-                if (auto acc = m_viewModel->FindProp(key)) {
-                    elem->params["__bindValue"] = key;
-                    elem->AddSubscription(acc->Subscribe([this, w = std::weak_ptr<UIElement>(elem)](const Variant& v) {
-                        if (auto e = w.lock()) {
-                            e->sliderValue = VariantToFloat(v, e->sliderValue);
-                            m_dirty = true;
-                        }
-                    }));
-                }
-            }
-        } else if (name == "Min") {
-            elem->sliderMin = VariantToFloat(evalVal, 0.0f);
-        } else if (name == "Max") {
-            elem->sliderMax = VariantToFloat(evalVal, 1.0f);
-        } else if (name == "ItemHeight") {
-            elem->virtualItemHeight = std::max(8.0f, VariantToFloat(evalVal, 32.0f));
-        } else if (name == "KeyField") {
-            keyField = evalVal;
-        } else if (name == "ItemsSource") {
-            const std::string tr = Trim(rawVal);
-            if (tr.starts_with("{Binding ") && tr.back() == '}') {
-                itemsSourceKey = Trim(tr.substr(9, tr.size() - 10));
-            }
-        } else if (name == "Name" && et == ElementType::Slot) {
-            slotName = evalVal;
+        if (auto it = kAttrBinders.find(name); it != kAttrBinders.end()) {
+            it->second(AttrBindCtx{*this, elem, et, rawVal, evalVal, itemsSourceKey, keyField, slotName});
         } else if (name.find('.') != std::string::npos) {
-            // Attached property (e.g. Grid.Row, Menu.Zone)
             elem->attachedProps[name] = evalVal;
         } else {
-            // Any other custom attribute becomes a ParamBag variable (e.g. ShellCmd, AppUrl)
             elem->params[name] = evalVal;
         }
     }
@@ -717,10 +705,13 @@ void UIDocument::PaintTooltipOverlay(RenderCommandList& out) const {
     CmdRoundedRect bg;
     bg.rect = tipRect;
     bg.radius = 6.0f;
-    bg.fill = isLight ? Color(250, 251, 254, 245) : Color(38, 40, 48, 245);
+    bg.fill = m_styleSheet.ParseColorValue("var(--tooltip-bg)").value_or(
+        isLight ? Color(250, 251, 254, 245) : Color(38, 40, 48, 245));
     bg.borderWidth = 1.0f;
-    bg.borderColor = isLight ? Color(0, 0, 0, 28) : Color(255, 255, 255, 36);
-    bg.specularRimTop = Color(255, 255, 255, isLight ? 160 : 48);
+    bg.borderColor = m_styleSheet.ParseColorValue("var(--tooltip-border)").value_or(
+        isLight ? Color(0, 0, 0, 28) : Color(255, 255, 255, 36));
+    bg.specularRimTop = m_styleSheet.ParseColorValue("var(--rim-top)").value_or(
+        Color(255, 255, 255, isLight ? 160 : 48));
     out.Push(bg);
 
     CmdText ct;
@@ -728,7 +719,8 @@ void UIDocument::PaintTooltipOverlay(RenderCommandList& out) const {
     ct.text = hov->tooltip;
     ct.fontSize = fontSize;
     ct.align = TextAlign::Center;
-    ct.color = isLight ? Color(28, 30, 36, 255) : Color(242, 244, 248, 255);
+    ct.color = m_styleSheet.ParseColorValue("var(--tooltip-text)").value_or(
+        isLight ? Color(28, 30, 36, 255) : Color(242, 244, 248, 255));
     ct.singleLine = true;
     out.Push(std::move(ct));
 }

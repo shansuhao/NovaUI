@@ -247,25 +247,39 @@ private:
     }
 
     Variant EvalBuiltin(const std::string& fn, const std::vector<Variant>& args) const {
-        if (fn == "len" && args.size() == 1) {
-            if (IsNumericVariant(args[0])) return args[0];
-            return static_cast<int>(VariantToUtf8(args[0]).size());
+        using BuiltinFn = Variant (*)(const std::vector<Variant>&);
+        static const std::unordered_map<std::string_view, BuiltinFn> kBuiltins = {
+            {"len", [](const std::vector<Variant>& a) -> Variant {
+                if (a.size() != 1) return std::monostate{};
+                return IsNumericVariant(a[0]) ? a[0] : Variant{static_cast<int>(VariantToUtf8(a[0]).size())};
+            }},
+            {"empty", [](const std::vector<Variant>& a) -> Variant {
+                if (a.size() != 1) return std::monostate{};
+                return IsNumericVariant(a[0]) ? Variant{ToDouble(a[0]) == 0.0} : Variant{VariantToUtf8(a[0]).empty()};
+            }},
+            {"notEmpty", [](const std::vector<Variant>& a) -> Variant {
+                if (a.size() != 1) return std::monostate{};
+                return IsNumericVariant(a[0]) ? Variant{ToDouble(a[0]) != 0.0} : Variant{!VariantToUtf8(a[0]).empty()};
+            }},
+            {"min", [](const std::vector<Variant>& a) -> Variant {
+                return a.size() == 2 ? Variant{std::min(ToDouble(a[0]), ToDouble(a[1]))} : Variant{std::monostate{}};
+            }},
+            {"max", [](const std::vector<Variant>& a) -> Variant {
+                return a.size() == 2 ? Variant{std::max(ToDouble(a[0]), ToDouble(a[1]))} : Variant{std::monostate{}};
+            }},
+            {"clamp", [](const std::vector<Variant>& a) -> Variant {
+                return a.size() == 3 ? Variant{std::clamp(ToDouble(a[0]), ToDouble(a[1]), ToDouble(a[2]))} : Variant{std::monostate{}};
+            }},
+            {"str", [](const std::vector<Variant>& a) -> Variant {
+                return a.size() == 1 ? Variant{VariantToUtf8(a[0])} : Variant{std::monostate{}};
+            }},
+            {"num", [](const std::vector<Variant>& a) -> Variant {
+                return a.size() == 1 ? Variant{ToDouble(a[0])} : Variant{std::monostate{}};
+            }},
+        };
+        if (auto it = kBuiltins.find(fn); it != kBuiltins.end()) {
+            return it->second(args);
         }
-        if (fn == "empty" && args.size() == 1) {
-            if (IsNumericVariant(args[0])) return ToDouble(args[0]) == 0.0;
-            return VariantToUtf8(args[0]).empty();
-        }
-        if (fn == "notEmpty" && args.size() == 1) {
-            if (IsNumericVariant(args[0])) return ToDouble(args[0]) != 0.0;
-            return !VariantToUtf8(args[0]).empty();
-        }
-        if (fn == "min" && args.size() == 2) return std::min(ToDouble(args[0]), ToDouble(args[1]));
-        if (fn == "max" && args.size() == 2) return std::max(ToDouble(args[0]), ToDouble(args[1]));
-        if (fn == "clamp" && args.size() == 3) {
-            return std::clamp(ToDouble(args[0]), ToDouble(args[1]), ToDouble(args[2]));
-        }
-        if (fn == "str" && args.size() == 1) return VariantToUtf8(args[0]);
-        if (fn == "num" && args.size() == 1) return ToDouble(args[0]);
         return std::monostate{};
     }
 

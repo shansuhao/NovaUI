@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/Divider.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -22,11 +23,12 @@ bool DividerWidget::ApplyXmlAttribute(
     return false;
 }
 
-void DividerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& /*sheet*/) const {
+void DividerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
     const Rect bounds = LayoutRect();
     const Color lineColor = resolvedStyle.background.a > 0
         ? resolvedStyle.background
-        : Color(255, 255, 255, 32);
+        : sheet.ParseColorValue("var(--divider)").value_or(
+              sheet.ParseColorValue("var(--border-subtle)").value_or(Color(128, 128, 128, 48)));
 
     if (!m_horizontal) {
         const float cx = bounds.x + bounds.w * 0.5f;
@@ -61,3 +63,5 @@ void DividerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet&
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(Divider, ::novaui3::DividerWidget, "Divider")

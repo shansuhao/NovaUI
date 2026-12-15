@@ -1,6 +1,7 @@
 #include "NovaUI3/Widgets/Panels/StackPanel.h"
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/StackPanel.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -33,3 +34,8 @@ bool StackPanelWidget::ApplyXmlAttribute(
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET_CUSTOM(StackPanel, {
+    reg.RegisterFactory("StackPanel", []() { return std::make_shared<::novaui3::StackPanelWidget>(::novaui3::StackOrientation::Vertical); }, {"VStack"});
+    reg.RegisterFactory("HStack", []() { return std::make_shared<::novaui3::StackPanelWidget>(::novaui3::StackOrientation::Horizontal); });
+})

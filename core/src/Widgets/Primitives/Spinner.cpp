@@ -2,14 +2,16 @@
 #include <algorithm>
 #include <cmath>
 #include "NovaUI3/StringUtils.h"
+#include "NovaUI3/Widgets/Spinner.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
-SpinnerWidget::SpinnerWidget() : UIElement("Spinner", ElementType::Box) {}
+SpinnerWidget::SpinnerWidget() : UIElement(std::string(generated::SpinnerGen::kTagName), ElementType::Box) {}
 
 bool SpinnerWidget::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "Active") {
+    if (name == generated::SpinnerGen::Props::kActive) {
         const std::string low = ToLower(evalVal);
         m_active = !(low == "false" || low == "0");
         return true;
@@ -58,3 +60,5 @@ void SpinnerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet&
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(Spinner, ::novaui3::SpinnerWidget, "Spinner")

@@ -77,56 +77,81 @@ void UIDocument::BuildChildrenWithControlFlow(
         if (c.type() == pugi::node_element) children.push_back(c);
     }
 
-    for (std::size_t i = 0; i < children.size(); ++i) {
-        const pugi::xml_node& child = children[i];
-        const std::string_view cname = child.name();
+    using DirectiveFn = void (*)(
+        UIDocument&,
+        const std::shared_ptr<UIElement>&,
+        const std::vector<pugi::xml_node>&,
+        std::size_t&,
+        const BuildContext&,
+        std::string&);
 
-        if (cname == "Params") {
-            for (const auto& p : child.children("Param")) {
+    static const std::unordered_map<std::string_view, DirectiveFn> kDirectives = {
+        {"Params", [](UIDocument& doc, const std::shared_ptr<UIElement>& parent,
+                      const std::vector<pugi::xml_node>& kids, std::size_t& idx,
+                      const BuildContext& ctx, std::string&) {
+            for (const auto& p : kids[idx].children("Param")) {
                 const std::string pk = p.attribute("Key").as_string();
-                const std::string pv = EvaluateExprString(p.attribute("Value").as_string(), ctx);
+                const std::string pv = doc.EvaluateExprString(p.attribute("Value").as_string(), ctx);
                 if (!pk.empty()) parent->params[pk] = pv;
             }
-        } else if (cname == "ItemTemplate") {
-            outItemTemplateXml += SerializeChildrenXml(child);
-        } else if (cname == "If") {
+        }},
+        {"ItemTemplate", [](UIDocument&, const std::shared_ptr<UIElement>&,
+                            const std::vector<pugi::xml_node>& kids, std::size_t& idx,
+                            const BuildContext&, std::string& outTpl) {
+            outTpl += SerializeChildrenXml(kids[idx]);
+        }},
+        {"If", [](UIDocument& doc, const std::shared_ptr<UIElement>& parent,
+                  const std::vector<pugi::xml_node>& kids, std::size_t& idx,
+                  const BuildContext& ctx, std::string&) {
             std::vector<pugi::xml_node> chain;
-            chain.push_back(child);
-            while (i + 1 < children.size()) {
-                const std::string_view nextName = children[i + 1].name();
+            chain.push_back(kids[idx]);
+            while (idx + 1 < kids.size()) {
+                const std::string_view nextName = kids[idx + 1].name();
                 if (nextName == "ElseIf" || nextName == "Else") {
-                    chain.push_back(children[++i]);
+                    chain.push_back(kids[++idx]);
                     if (nextName == "Else") break;
                 } else {
                     break;
                 }
             }
-            if (auto anchor = BuildIfChainAnchor(chain, ctx)) {
+            if (auto anchor = doc.BuildIfChainAnchor(chain, ctx)) {
                 parent->AddChild(std::move(anchor));
             }
-        } else if (cname == "ElseIf" || cname == "Else") {
-            // Standalone orphan ElseIf/Else ignored safely
-            continue;
-        } else if (cname == "Switch") {
-            if (auto anchor = BuildSwitchAnchor(child, ctx)) {
-                parent->AddChild(std::move(anchor));
-            }
-        } else if (cname == "ForEach") {
-            if (auto anchor = BuildForEachAnchor(child, ctx)) {
-                parent->AddChild(std::move(anchor));
-            }
-        } else if (cname == "While") {
-            if (auto anchor = BuildWhileAnchor(child, ctx)) {
-                parent->AddChild(std::move(anchor));
-            }
-        } else if (cname == "Include") {
-            if (auto inc = BuildIncludeNode(child, ctx)) {
-                parent->AddChild(std::move(inc));
-            }
-        } else {
-            if (auto childElem = BuildNode(child, ctx)) {
-                parent->AddChild(std::move(childElem));
-            }
+        }},
+        {"ElseIf", [](UIDocument&, const std::shared_ptr<UIElement>&,
+                      const std::vector<pugi::xml_node>&, std::size_t&,
+                      const BuildContext&, std::string&) {}},
+        {"Else", [](UIDocument&, const std::shared_ptr<UIElement>&,
+                    const std::vector<pugi::xml_node>&, std::size_t&,
+                    const BuildContext&, std::string&) {}},
+        {"Switch", [](UIDocument& doc, const std::shared_ptr<UIElement>& parent,
+                      const std::vector<pugi::xml_node>& kids, std::size_t& idx,
+                      const BuildContext& ctx, std::string&) {
+            if (auto anchor = doc.BuildSwitchAnchor(kids[idx], ctx)) parent->AddChild(std::move(anchor));
+        }},
+        {"ForEach", [](UIDocument& doc, const std::shared_ptr<UIElement>& parent,
+                       const std::vector<pugi::xml_node>& kids, std::size_t& idx,
+                       const BuildContext& ctx, std::string&) {
+            if (auto anchor = doc.BuildForEachAnchor(kids[idx], ctx)) parent->AddChild(std::move(anchor));
+        }},
+        {"While", [](UIDocument& doc, const std::shared_ptr<UIElement>& parent,
+                     const std::vector<pugi::xml_node>& kids, std::size_t& idx,
+                     const BuildContext& ctx, std::string&) {
+            if (auto anchor = doc.BuildWhileAnchor(kids[idx], ctx)) parent->AddChild(std::move(anchor));
+        }},
+        {"Include", [](UIDocument& doc, const std::shared_ptr<UIElement>& parent,
+                       const std::vector<pugi::xml_node>& kids, std::size_t& idx,
+                       const BuildContext& ctx, std::string&) {
+            if (auto inc = doc.BuildIncludeNode(kids[idx], ctx)) parent->AddChild(std::move(inc));
+        }},
+    };
+
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        const std::string_view cname = children[i].name();
+        if (auto it = kDirectives.find(cname); it != kDirectives.end()) {
+            it->second(*this, parent, children, i, ctx, outItemTemplateXml);
+        } else if (auto childElem = BuildNode(children[i], ctx)) {
+            parent->AddChild(std::move(childElem));
         }
     }
 }

@@ -1,10 +1,12 @@
 #include "NovaUI3/Widgets/Primitives/Badge.h"
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
+#include "NovaUI3/Widgets/Badge.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
-BadgeWidget::BadgeWidget() : UIElement("Badge", ElementType::Box) {}
+BadgeWidget::BadgeWidget() : UIElement(std::string(generated::BadgeGen::kTagName), ElementType::Box) {}
 
 void BadgeWidget::SetVariant(std::string_view variant) {
     const std::string low = ToLower(variant);
@@ -18,11 +20,12 @@ void BadgeWidget::SetVariant(std::string_view variant) {
 
 bool BadgeWidget::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "Variant") {
+    using Props = generated::BadgeGen::Props;
+    if (name == Props::kVariant) {
         SetVariant(evalVal);
         return true;
     }
-    if (name == "Dot") {
+    if (name == Props::kDot) {
         const std::string low = ToLower(evalVal);
         m_isDot = (low == "true" || low == "1");
         return true;
@@ -48,3 +51,5 @@ void BadgeWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& /
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(Badge, ::novaui3::BadgeWidget, "Badge")

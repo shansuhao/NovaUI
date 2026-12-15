@@ -1,6 +1,7 @@
 #include "NovaUI3/Widgets/Primitives/RadioButton.h"
 #include <algorithm>
 #include "NovaUI3/Widgets/RadioButton.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -38,7 +39,7 @@ void RadioButtonWidget::Deselect(bool notify) {
 
 bool RadioButtonWidget::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "GroupName" || name == "Group") {
+    if (name == generated::RadioButtonGen::Props::kGroupName || name == "Group") {
         m_groupName = std::string(evalVal);
         return true;
     }
@@ -100,3 +101,5 @@ void RadioButtonWidget::PaintCustomContent(RenderCommandList& out, const StyleSh
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(RadioButton, ::novaui3::RadioButtonWidget, "RadioButton", {"Radio"})

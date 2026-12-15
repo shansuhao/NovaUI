@@ -1,6 +1,7 @@
 #include "NovaUI3/Widgets/Primitives/TextBlock.h"
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/TextBlock.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -28,3 +29,5 @@ bool TextBlockWidget::ApplyXmlAttribute(
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(TextBlock, ::novaui3::TextBlockWidget, "TextBlock", {"Text", "Label"})

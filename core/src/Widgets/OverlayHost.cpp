@@ -50,9 +50,8 @@ void OverlayHost::PaintAll(
         if (e.modal) {
             CmdRoundedRect scrim;
             scrim.rect = Rect{0.0f, 0.0f, viewportW, viewportH};
-            scrim.fill = (sheet.Theme() == "light")
-                ? Color(15, 23, 42, 76)
-                : Color(0, 0, 0, 140);
+            scrim.fill = sheet.ParseColorValue("var(--scrim)").value_or(
+                (sheet.Theme() == "light") ? Color(15, 23, 42, 76) : Color(0, 0, 0, 140));
             out.Push(scrim);
         }
         e.element->Paint(out, sheet);

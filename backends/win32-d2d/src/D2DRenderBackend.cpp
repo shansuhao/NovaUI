@@ -832,33 +832,31 @@ bool D2DRenderBackend::SubmitSnapshot(const RenderSnapshot& snapshot, const View
     m_d2dContext->BeginDraw();
     m_d2dContext->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
 
+    auto toD2D = [](const Color& col) {
+        return D2D1::ColorF(col.r / 255.0f, col.g / 255.0f, col.b / 255.0f, col.a / 255.0f);
+    };
+
     snapshot.ForEach([&](const SnapshotCmd& c) {
         if (c.kind == SnapshotCmdKind::RoundedRect) {
             const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(
                 D2D1::RectF(c.rect.x, c.rect.y, c.rect.x + c.rect.w, c.rect.y + c.rect.h), c.radius, c.radius);
             if (c.fill.a > 0) {
-                ComPtr<ID2D1SolidColorBrush> br;
-                if (SUCCEEDED(m_d2dContext->CreateSolidColorBrush(
-                        D2D1::ColorF(c.fill.r / 255.0f, c.fill.g / 255.0f, c.fill.b / 255.0f, c.fill.a / 255.0f), &br))) {
-                    m_d2dContext->FillRoundedRectangle(rr, br.Get());
+                if (auto* br = AcquireSolidBrush(m_d2dContext.Get(), toD2D(c.fill))) {
+                    m_d2dContext->FillRoundedRectangle(rr, br);
                 }
             }
             if (c.borderWidth > 0.0f && c.borderColor.a > 0) {
-                ComPtr<ID2D1SolidColorBrush> br;
-                if (SUCCEEDED(m_d2dContext->CreateSolidColorBrush(
-                        D2D1::ColorF(c.borderColor.r / 255.0f, c.borderColor.g / 255.0f, c.borderColor.b / 255.0f, c.borderColor.a / 255.0f), &br))) {
-                    m_d2dContext->DrawRoundedRectangle(rr, br.Get(), c.borderWidth);
+                if (auto* br = AcquireSolidBrush(m_d2dContext.Get(), toD2D(c.borderColor))) {
+                    m_d2dContext->DrawRoundedRectangle(rr, br, c.borderWidth);
                 }
             }
         } else if (c.kind == SnapshotCmdKind::TextUtf8 && !c.utf8Text.empty()) {
             const std::wstring wide = Utf8ToWide(c.utf8Text);
             if (auto fmt = GetOrCreateTextFormat(L"Segoe UI Variable", c.fontSize, FontWeight::Regular, TextAlign::Left)) {
-                ComPtr<ID2D1SolidColorBrush> br;
-                if (SUCCEEDED(m_d2dContext->CreateSolidColorBrush(
-                        D2D1::ColorF(c.textColor.r / 255.0f, c.textColor.g / 255.0f, c.textColor.b / 255.0f, c.textColor.a / 255.0f), &br))) {
+                if (auto* br = AcquireSolidBrush(m_d2dContext.Get(), toD2D(c.textColor))) {
                     m_d2dContext->DrawTextW(
                         wide.c_str(), static_cast<UINT32>(wide.size()), fmt.Get(),
-                        D2D1::RectF(c.rect.x, c.rect.y, c.rect.x + c.rect.w, c.rect.y + c.rect.h), br.Get());
+                        D2D1::RectF(c.rect.x, c.rect.y, c.rect.x + c.rect.w, c.rect.y + c.rect.h), br);
                 }
             }
         }

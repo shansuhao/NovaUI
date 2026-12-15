@@ -30,6 +30,12 @@
     --rim-top: rgba(255, 255, 255, 0.14);
     --rim-bottom: rgba(255, 255, 255, 0.02);
     --track-bg: rgba(255, 255, 255, 0.14);
+    --scrim: rgba(0, 0, 0, 0.55);
+    --divider: rgba(255, 255, 255, 0.12);
+    --surface-placeholder: rgba(255, 255, 255, 0.06);
+    --tooltip-bg: rgba(38, 40, 48, 0.96);
+    --tooltip-border: rgba(255, 255, 255, 0.14);
+    --tooltip-text: #F2F4F8;
 }
 
 :root[theme="light"] {
@@ -56,6 +62,12 @@
     --rim-top: rgba(255, 255, 255, 0.85);
     --rim-bottom: rgba(15, 23, 42, 0.04);
     --track-bg: rgba(15, 23, 42, 0.12);
+    --scrim: rgba(15, 23, 42, 0.30);
+    --divider: rgba(15, 23, 42, 0.12);
+    --surface-placeholder: rgba(15, 23, 42, 0.06);
+    --tooltip-bg: rgba(250, 251, 254, 0.96);
+    --tooltip-border: rgba(15, 23, 42, 0.12);
+    --tooltip-text: #1C1E24;
 }
 
 /* L1 Primitives: Button (7-State Complete) */

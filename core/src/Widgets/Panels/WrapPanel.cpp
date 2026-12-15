@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/WrapPanel.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -65,3 +66,5 @@ bool WrapPanel::OnCustomArrange(const Rect& bounds, IRenderBackend* backend) {
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(WrapPanel, ::novaui3::WrapPanel, "WrapPanel")

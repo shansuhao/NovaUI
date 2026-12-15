@@ -1,5 +1,6 @@
 #include "NovaUI3/Widgets/Panels/Border.h"
 #include "NovaUI3/Widgets/Border.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -23,3 +24,8 @@ bool BorderPanel::ApplyXmlAttribute(
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET_CUSTOM(Border, {
+    reg.RegisterFactory("Border", []() { return std::make_shared<::novaui3::BorderPanel>("Border", ::novaui3::ElementType::Border); });
+    reg.RegisterFactory("Box", []() { return std::make_shared<::novaui3::BorderPanel>("Box", ::novaui3::ElementType::Box); });
+})

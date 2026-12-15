@@ -1,6 +1,7 @@
 #include "NovaUI3/Widgets/Primitives/Image.h"
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/Image.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -36,13 +37,15 @@ bool ImageWidget::ApplyXmlAttribute(
     return false;
 }
 
-void ImageWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& /*sheet*/) const {
+void ImageWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
     const Rect bounds = LayoutRect();
     if (m_src.empty()) {
         CmdRoundedRect box{};
         box.rect = bounds;
         box.radius = resolvedStyle.borderRadius;
-        box.fill = resolvedStyle.background.a > 0 ? resolvedStyle.background : Color(255, 255, 255, 16);
+        box.fill = resolvedStyle.background.a > 0
+            ? resolvedStyle.background
+            : sheet.ParseColorValue("var(--surface-placeholder)").value_or(Color(128, 128, 128, 24));
         out.Push(box);
         return;
     }
@@ -55,3 +58,5 @@ void ImageWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& /
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(Image, ::novaui3::ImageWidget, "Image")

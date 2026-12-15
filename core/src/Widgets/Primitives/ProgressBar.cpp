@@ -2,10 +2,12 @@
 #include <algorithm>
 #include <cmath>
 #include "NovaUI3/StringUtils.h"
+#include "NovaUI3/Widgets/ProgressBar.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
-ProgressBarWidget::ProgressBarWidget() : UIElement("ProgressBar", ElementType::Box) {}
+ProgressBarWidget::ProgressBarWidget() : UIElement(std::string(generated::ProgressBarGen::kTagName), ElementType::Box) {}
 
 void ProgressBarWidget::SetProgress(float value) noexcept {
     m_progress = std::clamp(value, 0.0f, 1.0f);
@@ -13,11 +15,12 @@ void ProgressBarWidget::SetProgress(float value) noexcept {
 
 bool ProgressBarWidget::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "Progress") {
+    using Props = generated::ProgressBarGen::Props;
+    if (name == Props::kProgress) {
         SetProgress(VariantToFloat(Variant{std::string(evalVal)}, 0.0f));
         return true;
     }
-    if (name == "Indeterminate") {
+    if (name == Props::kIndeterminate) {
         const std::string low = ToLower(evalVal);
         m_indeterminate = (low == "true" || low == "1");
         return true;
@@ -67,3 +70,5 @@ void ProgressBarWidget::PaintCustomContent(RenderCommandList& out, const StyleSh
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(ProgressBar, ::novaui3::ProgressBarWidget, "ProgressBar")

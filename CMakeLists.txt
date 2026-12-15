@@ -123,6 +123,9 @@ foreach(UI_REL_PATH IN LISTS NOVAUI_WIDGET_MANIFESTS)
     list(APPEND NOVAUI_BATCH_DEPENDS "${UI_ABS}" "${NXML_ABS}" "${NSS_ABS}")
 endforeach()
 
+set(NOVAUI_GENERATED_ANCHORS "${NOVAUI_GEN_DIR}/src/WidgetAutoAnchors.gen.cpp")
+list(APPEND NOVAUI_GENERATED_WIDGET_SOURCES "${NOVAUI_GENERATED_ANCHORS}")
+
 # Single-process batch codegen (eliminates repeated process-spawn overhead + preserves mtimes)
 add_custom_command(
     OUTPUT ${NOVAUI_GENERATED_WIDGET_HEADERS} ${NOVAUI_GENERATED_WIDGET_SOURCES}

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/Grid.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -42,19 +43,20 @@ void GridPanel::SetRows(std::string_view spec) { m_rows = ParseTrackSpec(spec); 
 
 bool GridPanel::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "Columns" || name == "ColumnDefinitions") {
+    using Props = generated::GridGen::Props;
+    if (name == Props::kColumns || name == "ColumnDefinitions") {
         SetColumns(evalVal);
         return true;
     }
-    if (name == "Rows" || name == "RowDefinitions") {
+    if (name == Props::kRows || name == "RowDefinitions") {
         SetRows(evalVal);
         return true;
     }
-    if (name == "ColumnGap") {
+    if (name == Props::kColumnGap) {
         m_colGap = VariantToFloat(Variant{std::string(evalVal)}, 0.0f);
         return true;
     }
-    if (name == "RowGap") {
+    if (name == Props::kRowGap) {
         m_rowGap = VariantToFloat(Variant{std::string(evalVal)}, 0.0f);
         return true;
     }
@@ -159,3 +161,5 @@ bool GridPanel::OnCustomArrange(const Rect& bounds, IRenderBackend* backend) {
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(Grid, ::novaui3::GridPanel, "Grid")

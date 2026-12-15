@@ -1,6 +1,7 @@
 #include "NovaUI3/Widgets/Primitives/Icon.h"
 #include <algorithm>
 #include "NovaUI3/Widgets/Icon.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -30,3 +31,5 @@ bool IconWidget::ApplyXmlAttribute(
 }
 
 } // namespace novaui3
+
+NOVAUI_REGISTER_WIDGET(Icon, ::novaui3::IconWidget, "Icon")

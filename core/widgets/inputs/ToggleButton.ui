@@ -1,0 +1,7 @@
+[widget]
+name = ToggleButton
+tag = ToggleButton
+class = ToggleButtonWidget
+view = ToggleButton.nxml
+style = ToggleButton.nss
+layer = L1

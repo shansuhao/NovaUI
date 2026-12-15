@@ -1,0 +1,8 @@
+<CustomUI Name="ComboBox">
+    <Prop Name="Items" Type="string" Default="" />
+    <Prop Name="SelectedIndex" Type="int" Default="-1" />
+    <Prop Name="IsEditable" Type="bool" Default="false" />
+    <ComboBox Id="root" Class="nv-combo-box">
+        <Slot />
+    </ComboBox>
+</CustomUI>

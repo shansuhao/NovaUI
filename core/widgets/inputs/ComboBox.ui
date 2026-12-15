@@ -1,0 +1,7 @@
+[widget]
+name = ComboBox
+tag = ComboBox
+class = ComboBoxWidget
+view = ComboBox.nxml
+style = ComboBox.nss
+layer = L2

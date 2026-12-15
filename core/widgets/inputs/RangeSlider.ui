@@ -1,0 +1,7 @@
+[widget]
+name = RangeSlider
+tag = RangeSlider
+class = RangeSliderWidget
+view = RangeSlider.nxml
+style = RangeSlider.nss
+layer = L1

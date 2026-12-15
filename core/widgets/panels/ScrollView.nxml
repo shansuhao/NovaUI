@@ -1,0 +1,7 @@
+<CustomUI Name="ScrollView">
+    <Prop Name="HorizontalScroll" Type="bool" Default="false" />
+    <Prop Name="VerticalScroll" Type="bool" Default="true" />
+    <ScrollView Id="root" Class="nv-scroll-view">
+        <Slot />
+    </ScrollView>
+</CustomUI>

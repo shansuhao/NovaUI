@@ -1,0 +1,9 @@
+<CustomUI Name="TextBox">
+    <Prop Name="Multiline" Type="bool" Default="false" />
+    <Prop Name="Password" Type="bool" Default="false" />
+    <Prop Name="ReadOnly" Type="bool" Default="false" />
+    <Prop Name="MaxLength" Type="int" Default="0" />
+    <TextBox Id="root" Class="nv-text-box">
+        <Slot />
+    </TextBox>
+</CustomUI>

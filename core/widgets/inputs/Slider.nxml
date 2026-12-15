@@ -1,0 +1,10 @@
+<CustomUI Name="Slider">
+    <Prop Name="Min" Type="float" Default="0" />
+    <Prop Name="Max" Type="float" Default="1" />
+    <Prop Name="Value" Type="float" Default="0.5" />
+    <Prop Name="Step" Type="float" Default="0" />
+    <Prop Name="Orientation" Type="string" Default="Horizontal" />
+    <Slider Id="root" Class="nv-slider">
+        <Slot />
+    </Slider>
+</CustomUI>

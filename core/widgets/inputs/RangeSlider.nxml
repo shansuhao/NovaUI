@@ -1,0 +1,10 @@
+<CustomUI Name="RangeSlider">
+    <Prop Name="Min" Type="float" Default="0" />
+    <Prop Name="Max" Type="float" Default="100" />
+    <Prop Name="Low" Type="float" Default="20" />
+    <Prop Name="High" Type="float" Default="80" />
+    <Prop Name="Step" Type="float" Default="0" />
+    <RangeSlider Id="root" Class="nv-range-slider">
+        <Slot />
+    </RangeSlider>
+</CustomUI>

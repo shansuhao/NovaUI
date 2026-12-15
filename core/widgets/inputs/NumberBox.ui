@@ -1,0 +1,7 @@
+[widget]
+name = NumberBox
+tag = NumberBox
+class = NumberBoxWidget
+view = NumberBox.nxml
+style = NumberBox.nss
+layer = L1

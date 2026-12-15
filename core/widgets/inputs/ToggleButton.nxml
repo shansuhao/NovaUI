@@ -1,0 +1,6 @@
+<CustomUI Name="ToggleButton">
+    <Prop Name="IsChecked" Type="bool" Default="false" />
+    <ToggleButton Id="root" Class="nv-toggle-btn">
+        <Slot />
+    </ToggleButton>
+</CustomUI>

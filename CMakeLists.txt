@@ -104,6 +104,17 @@ set(NOVAUI_WIDGET_MANIFESTS
     core/widgets/panels/WrapPanel.ui
     core/widgets/panels/DockPanel.ui
     core/widgets/panels/Canvas.ui
+    # Wave 2: Inputs & Interactive Containers (10)
+    core/widgets/inputs/ToggleButton.ui
+    core/widgets/inputs/RepeatButton.ui
+    core/widgets/inputs/ToggleSwitch.ui
+    core/widgets/inputs/Slider.ui
+    core/widgets/inputs/RangeSlider.ui
+    core/widgets/inputs/NumberBox.ui
+    core/widgets/inputs/TextBox.ui
+    core/widgets/inputs/ComboBox.ui
+    core/widgets/panels/ScrollView.ui
+    core/widgets/panels/SplitView.ui
 )
 
 set(NOVAUI_GENERATED_WIDGET_HEADERS "")
@@ -171,6 +182,16 @@ add_library(NovaUICore STATIC
     core/src/Widgets/Panels/WrapPanel.cpp
     core/src/Widgets/Panels/DockPanel.cpp
     core/src/Widgets/Panels/Canvas.cpp
+    core/src/Widgets/Inputs/ToggleButton.cpp
+    core/src/Widgets/Inputs/RepeatButton.cpp
+    core/src/Widgets/Inputs/ToggleSwitch.cpp
+    core/src/Widgets/Inputs/Slider.cpp
+    core/src/Widgets/Inputs/RangeSlider.cpp
+    core/src/Widgets/Inputs/NumberBox.cpp
+    core/src/Widgets/Inputs/TextBox.cpp
+    core/src/Widgets/Inputs/ComboBox.cpp
+    core/src/Widgets/Panels/ScrollView.cpp
+    core/src/Widgets/Panels/SplitView.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -404,6 +425,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIWave1Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIWave1Tests COMMAND NovaUIWave1Tests)
+
+    add_executable(NovaUIWave2Tests tests/NovaUIWave2Tests.cpp)
+    target_link_libraries(NovaUIWave2Tests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIWave2Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIWave2Tests COMMAND NovaUIWave2Tests)
 endif()
 
 # ============================================================================

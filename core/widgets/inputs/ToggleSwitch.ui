@@ -1,0 +1,7 @@
+[widget]
+name = ToggleSwitch
+tag = ToggleSwitch
+class = ToggleSwitchWidget
+view = ToggleSwitch.nxml
+style = ToggleSwitch.nss
+layer = L1

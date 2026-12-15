@@ -1,0 +1,7 @@
+[widget]
+name = RepeatButton
+tag = RepeatButton
+class = RepeatButtonWidget
+view = RepeatButton.nxml
+style = RepeatButton.nss
+layer = L1

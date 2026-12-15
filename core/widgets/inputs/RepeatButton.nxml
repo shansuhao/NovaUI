@@ -1,0 +1,7 @@
+<CustomUI Name="RepeatButton">
+    <Prop Name="DelayMs" Type="int" Default="400" />
+    <Prop Name="IntervalMs" Type="int" Default="60" />
+    <RepeatButton Id="root" Class="nv-repeat-btn">
+        <Slot />
+    </RepeatButton>
+</CustomUI>

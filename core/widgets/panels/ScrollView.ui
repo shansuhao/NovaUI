@@ -1,0 +1,7 @@
+[widget]
+name = ScrollView
+tag = ScrollView
+class = ScrollViewWidget
+view = ScrollView.nxml
+style = ScrollView.nss
+layer = L2

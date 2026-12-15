@@ -1,0 +1,10 @@
+<CustomUI Name="NumberBox">
+    <Prop Name="Value" Type="float" Default="0" />
+    <Prop Name="Min" Type="float" Default="-1000000" />
+    <Prop Name="Max" Type="float" Default="1000000" />
+    <Prop Name="Step" Type="float" Default="1" />
+    <Prop Name="Precision" Type="int" Default="0" />
+    <NumberBox Id="root" Class="nv-number-box">
+        <Slot />
+    </NumberBox>
+</CustomUI>

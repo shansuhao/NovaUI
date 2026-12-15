@@ -1,0 +1,7 @@
+[widget]
+name = SplitView
+tag = SplitView
+class = SplitViewWidget
+view = SplitView.nxml
+style = SplitView.nss
+layer = L2

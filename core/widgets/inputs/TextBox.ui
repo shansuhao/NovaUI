@@ -1,0 +1,7 @@
+[widget]
+name = TextBox
+tag = TextBox
+class = TextBoxWidget
+view = TextBox.nxml
+style = TextBox.nss
+layer = L1

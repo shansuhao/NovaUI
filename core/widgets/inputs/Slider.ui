@@ -1,0 +1,7 @@
+[widget]
+name = Slider
+tag = Slider
+class = SliderWidget
+view = Slider.nxml
+style = Slider.nss
+layer = L1

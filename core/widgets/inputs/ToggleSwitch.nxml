@@ -1,0 +1,8 @@
+<CustomUI Name="ToggleSwitch">
+    <Prop Name="IsOn" Type="bool" Default="false" />
+    <Prop Name="OnText" Type="string" Default="" />
+    <Prop Name="OffText" Type="string" Default="" />
+    <ToggleSwitch Id="root" Class="nv-toggle-switch">
+        <Slot />
+    </ToggleSwitch>
+</CustomUI>

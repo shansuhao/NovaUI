@@ -1,0 +1,9 @@
+<CustomUI Name="SplitView">
+    <Prop Name="Orientation" Type="string" Default="Horizontal" />
+    <Prop Name="SplitRatio" Type="float" Default="0.3" />
+    <Prop Name="MinPaneSize" Type="float" Default="80" />
+    <Prop Name="MaxPaneSize" Type="float" Default="600" />
+    <SplitView Id="root" Class="nv-split-view">
+        <Slot />
+    </SplitView>
+</CustomUI>

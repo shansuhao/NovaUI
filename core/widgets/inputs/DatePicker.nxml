@@ -1,0 +1,8 @@
+<CustomUI Name="DatePicker">
+    <Prop Name="Date" Type="string" Default="2026-01-01" />
+    <Prop Name="MinDate" Type="string" Default="" />
+    <Prop Name="MaxDate" Type="string" Default="" />
+    <DatePicker Id="root" Class="nv-date-picker">
+        <Slot />
+    </DatePicker>
+</CustomUI>

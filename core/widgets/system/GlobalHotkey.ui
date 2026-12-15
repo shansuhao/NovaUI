@@ -1,0 +1,7 @@
+[widget]
+name = GlobalHotkey
+tag = GlobalHotkey
+class = GlobalHotkeyWidget
+view = GlobalHotkey.nxml
+style = GlobalHotkey.nss
+layer = L5

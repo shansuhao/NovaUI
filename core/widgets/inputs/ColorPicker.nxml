@@ -1,0 +1,7 @@
+<CustomUI Name="ColorPicker">
+    <Prop Name="Hex" Type="string" Default="#0A84FF" />
+    <Prop Name="Alpha" Type="float" Default="1.0" />
+    <ColorPicker Id="root" Class="nv-color-picker">
+        <Slot />
+    </ColorPicker>
+</CustomUI>

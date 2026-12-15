@@ -1,0 +1,7 @@
+[widget]
+name = AppBar
+tag = AppBar
+class = AppBarWidget
+view = AppBar.nxml
+style = AppBar.nss
+layer = L5

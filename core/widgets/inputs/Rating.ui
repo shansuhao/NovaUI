@@ -1,0 +1,7 @@
+[widget]
+name = Rating
+tag = Rating
+class = RatingWidget
+view = Rating.nxml
+style = Rating.nss
+layer = L1

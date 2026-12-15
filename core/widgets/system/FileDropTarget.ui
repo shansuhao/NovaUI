@@ -1,0 +1,7 @@
+[widget]
+name = FileDropTarget
+tag = FileDropTarget
+class = FileDropTargetWidget
+view = FileDropTarget.nxml
+style = FileDropTarget.nss
+layer = L5

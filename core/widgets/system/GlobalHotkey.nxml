@@ -1,0 +1,7 @@
+<CustomUI Name="GlobalHotkey">
+    <Prop Name="Shortcut" Type="string" Default="Ctrl+Alt+Space" />
+    <Prop Name="Enabled" Type="bool" Default="true" />
+    <GlobalHotkey Id="root" Class="nv-global-hotkey">
+        <Slot />
+    </GlobalHotkey>
+</CustomUI>

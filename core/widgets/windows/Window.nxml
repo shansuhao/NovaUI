@@ -1,0 +1,7 @@
+<CustomUI Name="Window">
+    <Prop Name="Title" Type="string" Default="NovaUI Window" />
+    <Prop Name="Resizable" Type="bool" Default="true" />
+    <Window Id="root" Class="nv-window">
+        <Slot />
+    </Window>
+</CustomUI>

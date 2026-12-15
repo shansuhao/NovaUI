@@ -1,0 +1,7 @@
+[widget]
+name = ColorPicker
+tag = ColorPicker
+class = ColorPickerWidget
+view = ColorPicker.nxml
+style = ColorPicker.nss
+layer = L2

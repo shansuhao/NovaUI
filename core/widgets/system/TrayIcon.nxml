@@ -1,0 +1,8 @@
+<CustomUI Name="TrayIcon">
+    <Prop Name="Icon" Type="string" Default="novashell" />
+    <Prop Name="Tooltip" Type="string" Default="NovaUI" />
+    <Prop Name="MenuItems" Type="string" Default="" />
+    <TrayIcon Id="root" Class="nv-tray-icon">
+        <Slot />
+    </TrayIcon>
+</CustomUI>

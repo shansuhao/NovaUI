@@ -1,0 +1,7 @@
+[widget]
+name = DatePicker
+tag = DatePicker
+class = DatePickerWidget
+view = DatePicker.nxml
+style = DatePicker.nss
+layer = L2

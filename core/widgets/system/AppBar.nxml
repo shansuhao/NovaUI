@@ -1,0 +1,8 @@
+<CustomUI Name="AppBar">
+    <Prop Name="Edge" Type="string" Default="Top" />
+    <Prop Name="Thickness" Type="float" Default="40" />
+    <Prop Name="AutoHide" Type="bool" Default="false" />
+    <AppBar Id="root" Class="nv-app-bar">
+        <Slot />
+    </AppBar>
+</CustomUI>

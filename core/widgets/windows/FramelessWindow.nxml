@@ -1,0 +1,9 @@
+<CustomUI Name="FramelessWindow">
+    <Prop Name="Title" Type="string" Default="NovaUI" />
+    <Prop Name="Backdrop" Type="string" Default="Mica" />
+    <Prop Name="TitleBarHeight" Type="float" Default="36" />
+    <Prop Name="AeroSnap" Type="bool" Default="true" />
+    <FramelessWindow Id="root" Class="nv-frameless-window">
+        <Slot />
+    </FramelessWindow>
+</CustomUI>

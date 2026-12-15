@@ -1,0 +1,7 @@
+[widget]
+name = FramelessWindow
+tag = FramelessWindow
+class = FramelessWindowWidget
+view = FramelessWindow.nxml
+style = FramelessWindow.nss
+layer = L5

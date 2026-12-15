@@ -137,6 +137,16 @@ set(NOVAUI_WIDGET_MANIFESTS
     core/widgets/overlays/Drawer.ui
     core/widgets/overlays/Toast.ui
     core/widgets/primitives/Skeleton.ui
+    # Wave 5: Windows, System Integration & Advanced Pickers (9)
+    core/widgets/inputs/DatePicker.ui
+    core/widgets/inputs/ColorPicker.ui
+    core/widgets/inputs/Rating.ui
+    core/widgets/windows/Window.ui
+    core/widgets/windows/FramelessWindow.ui
+    core/widgets/system/TrayIcon.ui
+    core/widgets/system/GlobalHotkey.ui
+    core/widgets/system/AppBar.ui
+    core/widgets/system/FileDropTarget.ui
 )
 
 set(NOVAUI_GENERATED_WIDGET_HEADERS "")
@@ -234,6 +244,15 @@ add_library(NovaUICore STATIC
     core/src/Widgets/Overlays/Drawer.cpp
     core/src/Widgets/Overlays/Toast.cpp
     core/src/Widgets/Primitives/Skeleton.cpp
+    core/src/Widgets/Inputs/DatePicker.cpp
+    core/src/Widgets/Inputs/ColorPicker.cpp
+    core/src/Widgets/Inputs/Rating.cpp
+    core/src/Widgets/Windows/Window.cpp
+    core/src/Widgets/Windows/FramelessWindow.cpp
+    core/src/Widgets/System/TrayIcon.cpp
+    core/src/Widgets/System/GlobalHotkey.cpp
+    core/src/Widgets/System/AppBar.cpp
+    core/src/Widgets/System/FileDropTarget.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -488,6 +507,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIWave4Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIWave4Tests COMMAND NovaUIWave4Tests)
+
+    add_executable(NovaUIWave5Tests tests/NovaUIWave5Tests.cpp)
+    target_link_libraries(NovaUIWave5Tests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIWave5Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIWave5Tests COMMAND NovaUIWave5Tests)
 endif()
 
 # ============================================================================

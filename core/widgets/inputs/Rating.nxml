@@ -1,0 +1,8 @@
+<CustomUI Name="Rating">
+    <Prop Name="Value" Type="float" Default="0" />
+    <Prop Name="MaxStars" Type="int" Default="5" />
+    <Prop Name="AllowHalf" Type="bool" Default="true" />
+    <Rating Id="root" Class="nv-rating">
+        <Slot />
+    </Rating>
+</CustomUI>

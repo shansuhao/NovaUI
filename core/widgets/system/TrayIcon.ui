@@ -1,0 +1,7 @@
+[widget]
+name = TrayIcon
+tag = TrayIcon
+class = TrayIconWidget
+view = TrayIcon.nxml
+style = TrayIcon.nss
+layer = L5

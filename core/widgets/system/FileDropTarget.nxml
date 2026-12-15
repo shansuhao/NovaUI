@@ -1,0 +1,6 @@
+<CustomUI Name="FileDropTarget">
+    <Prop Name="AcceptExtensions" Type="string" Default="" />
+    <FileDropTarget Id="root" Class="nv-file-drop">
+        <Slot />
+    </FileDropTarget>
+</CustomUI>

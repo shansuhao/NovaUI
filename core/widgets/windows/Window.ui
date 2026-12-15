@@ -1,0 +1,7 @@
+[widget]
+name = Window
+tag = Window
+class = WindowWidget
+view = Window.nxml
+style = Window.nss
+layer = L5

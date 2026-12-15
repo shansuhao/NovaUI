@@ -1,0 +1,7 @@
+[widget]
+name = Tooltip
+tag = Tooltip
+class = TooltipWidget
+view = Tooltip.nxml
+style = Tooltip.nss
+layer = L4

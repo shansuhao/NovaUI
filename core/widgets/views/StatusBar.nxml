@@ -1,0 +1,8 @@
+<CustomUI Name="StatusBar">
+    <Prop Name="LeftText" Type="string" Default="" />
+    <Prop Name="CenterText" Type="string" Default="" />
+    <Prop Name="RightText" Type="string" Default="" />
+    <StatusBar Id="root" Class="nv-status-bar">
+        <Slot />
+    </StatusBar>
+</CustomUI>

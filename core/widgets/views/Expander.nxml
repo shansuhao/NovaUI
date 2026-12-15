@@ -1,0 +1,7 @@
+<CustomUI Name="Expander">
+    <Prop Name="Header" Type="string" Default="" />
+    <Prop Name="IsExpanded" Type="bool" Default="false" />
+    <Expander Id="root" Class="nv-expander">
+        <Slot />
+    </Expander>
+</CustomUI>

@@ -1,0 +1,6 @@
+<CustomUI Name="ContextMenu">
+    <Prop Name="Items" Type="string" Default="" />
+    <ContextMenu Id="root" Class="nv-context-menu">
+        <Slot />
+    </ContextMenu>
+</CustomUI>

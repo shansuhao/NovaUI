@@ -1,0 +1,6 @@
+<CustomUI Name="ToolBar">
+    <Prop Name="Orientation" Type="string" Default="Horizontal" />
+    <ToolBar Id="root" Class="nv-tool-bar">
+        <Slot />
+    </ToolBar>
+</CustomUI>

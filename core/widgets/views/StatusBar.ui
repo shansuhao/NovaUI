@@ -1,0 +1,7 @@
+[widget]
+name = StatusBar
+tag = StatusBar
+class = StatusBarWidget
+view = StatusBar.nxml
+style = StatusBar.nss
+layer = L3

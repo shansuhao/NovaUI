@@ -1,0 +1,7 @@
+[widget]
+name = Card
+tag = Card
+class = CardWidget
+view = Card.nxml
+style = Card.nss
+layer = L3

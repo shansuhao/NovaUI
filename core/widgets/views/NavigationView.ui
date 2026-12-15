@@ -1,0 +1,7 @@
+[widget]
+name = NavigationView
+tag = NavigationView
+class = NavigationViewWidget
+view = NavigationView.nxml
+style = NavigationView.nss
+layer = L3

@@ -1,0 +1,7 @@
+[widget]
+name = MenuBar
+tag = MenuBar
+class = MenuBarWidget
+view = MenuBar.nxml
+style = MenuBar.nss
+layer = L3

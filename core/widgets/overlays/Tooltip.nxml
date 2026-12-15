@@ -1,0 +1,8 @@
+<CustomUI Name="Tooltip">
+    <Prop Name="Text" Type="string" Default="" />
+    <Prop Name="DelayMs" Type="int" Default="450" />
+    <Prop Name="Placement" Type="string" Default="Top" />
+    <Tooltip Id="root" Class="nv-tooltip">
+        <Slot />
+    </Tooltip>
+</CustomUI>

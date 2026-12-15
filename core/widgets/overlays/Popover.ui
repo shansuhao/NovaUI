@@ -1,0 +1,7 @@
+[widget]
+name = Popover
+tag = Popover
+class = PopoverWidget
+view = Popover.nxml
+style = Popover.nss
+layer = L4

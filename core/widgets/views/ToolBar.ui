@@ -1,0 +1,7 @@
+[widget]
+name = ToolBar
+tag = ToolBar
+class = ToolBarWidget
+view = ToolBar.nxml
+style = ToolBar.nss
+layer = L3

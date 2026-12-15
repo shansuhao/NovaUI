@@ -1,0 +1,8 @@
+<CustomUI Name="Avatar">
+    <Prop Name="Name" Type="string" Default="" />
+    <Prop Name="Src" Type="string" Default="" />
+    <Prop Name="Size" Type="float" Default="36" />
+    <Avatar Id="root" Class="nv-avatar">
+        <Slot />
+    </Avatar>
+</CustomUI>

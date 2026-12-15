@@ -1,0 +1,8 @@
+<CustomUI Name="Breadcrumb">
+    <Prop Name="Path" Type="string" Default="" />
+    <Prop Name="Separator" Type="string" Default="/" />
+    <Prop Name="MaxVisible" Type="int" Default="5" />
+    <Breadcrumb Id="root" Class="nv-breadcrumb">
+        <Slot />
+    </Breadcrumb>
+</CustomUI>

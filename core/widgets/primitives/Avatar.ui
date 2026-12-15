@@ -1,0 +1,7 @@
+[widget]
+name = Avatar
+tag = Avatar
+class = AvatarWidget
+view = Avatar.nxml
+style = Avatar.nss
+layer = L1

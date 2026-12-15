@@ -1,0 +1,7 @@
+[widget]
+name = ContextMenu
+tag = ContextMenu
+class = ContextMenuWidget
+view = ContextMenu.nxml
+style = ContextMenu.nss
+layer = L3

@@ -1,0 +1,7 @@
+<CustomUI Name="Popover">
+    <Prop Name="Placement" Type="string" Default="Bottom" />
+    <Prop Name="DismissOnOutside" Type="bool" Default="true" />
+    <Popover Id="root" Class="nv-popover">
+        <Slot />
+    </Popover>
+</CustomUI>

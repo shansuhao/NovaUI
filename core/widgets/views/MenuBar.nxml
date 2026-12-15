@@ -1,0 +1,6 @@
+<CustomUI Name="MenuBar">
+    <Prop Name="Menus" Type="string" Default="" />
+    <MenuBar Id="root" Class="nv-menu-bar">
+        <Slot />
+    </MenuBar>
+</CustomUI>

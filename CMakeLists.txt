@@ -115,6 +115,20 @@ set(NOVAUI_WIDGET_MANIFESTS
     core/widgets/inputs/ComboBox.ui
     core/widgets/panels/ScrollView.ui
     core/widgets/panels/SplitView.ui
+    # Wave 3: Navigation, Menus, Composite Views & Light Overlays (13)
+    core/widgets/views/Card.ui
+    core/widgets/views/Expander.ui
+    core/widgets/views/TabView.ui
+    core/widgets/views/NavigationView.ui
+    core/widgets/views/Breadcrumb.ui
+    core/widgets/views/MenuBar.ui
+    core/widgets/views/ContextMenu.ui
+    core/widgets/views/ToolBar.ui
+    core/widgets/views/StatusBar.ui
+    core/widgets/primitives/RichText.ui
+    core/widgets/primitives/Avatar.ui
+    core/widgets/overlays/Tooltip.ui
+    core/widgets/overlays/Popover.ui
 )
 
 set(NOVAUI_GENERATED_WIDGET_HEADERS "")
@@ -192,6 +206,19 @@ add_library(NovaUICore STATIC
     core/src/Widgets/Inputs/ComboBox.cpp
     core/src/Widgets/Panels/ScrollView.cpp
     core/src/Widgets/Panels/SplitView.cpp
+    core/src/Widgets/Views/Card.cpp
+    core/src/Widgets/Views/Expander.cpp
+    core/src/Widgets/Views/TabView.cpp
+    core/src/Widgets/Views/NavigationView.cpp
+    core/src/Widgets/Views/Breadcrumb.cpp
+    core/src/Widgets/Views/MenuBar.cpp
+    core/src/Widgets/Views/ContextMenu.cpp
+    core/src/Widgets/Views/ToolBar.cpp
+    core/src/Widgets/Views/StatusBar.cpp
+    core/src/Widgets/Primitives/RichText.cpp
+    core/src/Widgets/Primitives/Avatar.cpp
+    core/src/Widgets/Overlays/Tooltip.cpp
+    core/src/Widgets/Overlays/Popover.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -432,6 +459,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIWave2Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIWave2Tests COMMAND NovaUIWave2Tests)
+
+    add_executable(NovaUIWave3Tests tests/NovaUIWave3Tests.cpp)
+    target_link_libraries(NovaUIWave3Tests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIWave3Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIWave3Tests COMMAND NovaUIWave3Tests)
 endif()
 
 # ============================================================================

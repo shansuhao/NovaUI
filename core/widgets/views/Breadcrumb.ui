@@ -1,0 +1,7 @@
+[widget]
+name = Breadcrumb
+tag = Breadcrumb
+class = BreadcrumbWidget
+view = Breadcrumb.nxml
+style = Breadcrumb.nss
+layer = L3

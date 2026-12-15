@@ -1,0 +1,8 @@
+<CustomUI Name="NavigationView">
+    <Prop Name="Items" Type="string" Default="" />
+    <Prop Name="Compact" Type="bool" Default="false" />
+    <Prop Name="SelectedKey" Type="string" Default="" />
+    <NavigationView Id="root" Class="nv-nav-view">
+        <Slot />
+    </NavigationView>
+</CustomUI>

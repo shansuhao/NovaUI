@@ -1,0 +1,8 @@
+<CustomUI Name="Card">
+    <Prop Name="Title" Type="string" Default="" />
+    <Prop Name="Subtitle" Type="string" Default="" />
+    <Prop Name="Elevated" Type="bool" Default="true" />
+    <Card Id="root" Class="nv-card">
+        <Slot />
+    </Card>
+</CustomUI>

@@ -1,0 +1,8 @@
+<CustomUI Name="TabView">
+    <Prop Name="Tabs" Type="string" Default="" />
+    <Prop Name="SelectedIndex" Type="int" Default="0" />
+    <Prop Name="Closable" Type="bool" Default="false" />
+    <TabView Id="root" Class="nv-tab-view">
+        <Slot />
+    </TabView>
+</CustomUI>

@@ -1,0 +1,7 @@
+[widget]
+name = TabView
+tag = TabView
+class = TabViewWidget
+view = TabView.nxml
+style = TabView.nss
+layer = L3

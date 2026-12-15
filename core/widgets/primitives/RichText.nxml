@@ -1,0 +1,6 @@
+<CustomUI Name="RichText">
+    <Prop Name="Text" Type="string" Default="" />
+    <RichText Id="root" Class="nv-rich-text">
+        <Slot />
+    </RichText>
+</CustomUI>

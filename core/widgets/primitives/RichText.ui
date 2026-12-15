@@ -1,0 +1,7 @@
+[widget]
+name = RichText
+tag = RichText
+class = RichTextWidget
+view = RichText.nxml
+style = RichText.nss
+layer = L1

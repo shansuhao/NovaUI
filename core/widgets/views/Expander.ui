@@ -1,0 +1,7 @@
+[widget]
+name = Expander
+tag = Expander
+class = ExpanderWidget
+view = Expander.nxml
+style = Expander.nss
+layer = L3

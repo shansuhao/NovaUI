@@ -55,6 +55,12 @@ float QueryDpiScaleForPoint(int x, int y) {
 
 } // namespace
 
+PopupWindowHost::PopupWindowHost() {
+    RegisterPointerRoutes();
+    RegisterKeyboardRoutes();
+    RegisterSystemRoutes();
+}
+
 PopupWindowHost::~PopupWindowHost() {
     Close();
 }
@@ -260,122 +266,72 @@ LRESULT CALLBACK PopupWindowHost::StaticWndProc(HWND hwnd, UINT msg, WPARAM wPar
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
-    const float invScale = 1.0f / std::max(1.0f, m_dpiScale);
+void PopupWindowHost::RegisterPointerRoutes() {
+    auto toDip = [this](int px) noexcept {
+        return static_cast<float>(px) / std::max(1.0f, m_dpiScale);
+    };
 
-    switch (msg) {
-    case WM_MOUSEACTIVATE: {
-        if (m_opts.noActivate) {
-            return MA_NOACTIVATE;
-        }
-        return MA_ACTIVATE;
-    }
-    case WM_MOUSEMOVE: {
+    m_router.On(WM_MOUSEACTIVATE, [this](HWND, UINT, WPARAM, LPARAM) -> std::optional<LRESULT> {
+        return m_opts.noActivate ? MA_NOACTIVATE : MA_ACTIVATE;
+    });
+
+    m_router.On(WM_MOUSEMOVE, [this, toDip](HWND, UINT, WPARAM, LPARAM lParam) -> std::optional<LRESULT> {
         if (!m_trackingMouse) {
             TRACKMOUSEEVENT tme{sizeof(TRACKMOUSEEVENT), TME_LEAVE, m_hwnd, 0};
             TrackMouseEvent(&tme);
             m_trackingMouse = true;
         }
-        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
-        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
-        if (m_doc && m_doc->OnMouseMove(x, y)) {
+        if (m_doc && m_doc->OnMouseMove(toDip(GET_X_LPARAM(lParam)), toDip(GET_Y_LPARAM(lParam)))) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_MOUSELEAVE: {
+    });
+
+    m_router.On(WM_MOUSELEAVE, [this](HWND, UINT, WPARAM, LPARAM) -> std::optional<LRESULT> {
         m_trackingMouse = false;
         if (m_doc && m_doc->OnMouseLeaveWindow()) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_LBUTTONDOWN: {
-        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
-        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
+    });
+
+    m_router.On(WM_LBUTTONDOWN, [this, toDip](HWND, UINT, WPARAM, LPARAM lParam) -> std::optional<LRESULT> {
         SetCapture(m_hwnd);
-        if (m_doc && m_doc->OnMouseDown(x, y, false)) {
+        if (m_doc && m_doc->OnMouseDown(toDip(GET_X_LPARAM(lParam)), toDip(GET_Y_LPARAM(lParam)), false)) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_LBUTTONUP: {
+    });
+
+    m_router.On(WM_LBUTTONUP, [this, toDip](HWND, UINT, WPARAM, LPARAM lParam) -> std::optional<LRESULT> {
         if (GetCapture() == m_hwnd) ReleaseCapture();
-        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
-        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
-        if (m_doc && m_doc->OnMouseUp(x, y, false)) {
+        if (m_doc && m_doc->OnMouseUp(toDip(GET_X_LPARAM(lParam)), toDip(GET_Y_LPARAM(lParam)), false)) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_RBUTTONDOWN: {
-        const float x = static_cast<float>(GET_X_LPARAM(lParam)) * invScale;
-        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) * invScale;
-        if (m_doc && m_doc->OnMouseDown(x, y, true)) {
+    });
+
+    m_router.On(WM_RBUTTONDOWN, [this, toDip](HWND, UINT, WPARAM, LPARAM lParam) -> std::optional<LRESULT> {
+        if (m_doc && m_doc->OnMouseDown(toDip(GET_X_LPARAM(lParam)), toDip(GET_Y_LPARAM(lParam)), true)) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_MOUSEWHEEL: {
+    });
+
+    m_router.On(WM_MOUSEWHEEL, [this, toDip](HWND, UINT, WPARAM wParam, LPARAM lParam) -> std::optional<LRESULT> {
         POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         ScreenToClient(m_hwnd, &pt);
-        const float x = static_cast<float>(pt.x) * invScale;
-        const float y = static_cast<float>(pt.y) * invScale;
         const short wheelDelta = GET_WHEEL_DELTA_WPARAM(wParam);
         const float scrollDeltaY = -static_cast<float>(wheelDelta) / 120.0f * 48.0f;
-        if (m_doc && m_doc->OnMouseWheel(x, y, scrollDeltaY)) {
+        if (m_doc && m_doc->OnMouseWheel(toDip(pt.x), toDip(pt.y), scrollDeltaY)) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_DROPFILES: {
-        auto hDrop = reinterpret_cast<HDROP>(wParam);
-        POINT pt{};
-        DragQueryPoint(hDrop, &pt);
-        const UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
-        std::vector<std::wstring> paths;
-        paths.reserve(count);
-        for (UINT i = 0; i < count; ++i) {
-            const UINT len = DragQueryFileW(hDrop, i, nullptr, 0);
-            if (len > 0) {
-                std::wstring p(len, L'\0');
-                DragQueryFileW(hDrop, i, p.data(), len + 1);
-                paths.push_back(std::move(p));
-            }
-        }
-        DragFinish(hDrop);
-        if (m_doc && !paths.empty()) {
-            const float x = static_cast<float>(pt.x) * invScale;
-            const float y = static_cast<float>(pt.y) * invScale;
-            if (m_doc->OnDropFiles(x, y, paths)) {
-                RenderIfNeeded();
-            }
-        }
-        return 0;
-    }
-    case WM_IME_STARTCOMPOSITION: {
-        if (m_doc) {
-            if (auto caret = m_doc->GetFocusedCaretRect()) {
-                if (HIMC himc = ImmGetContext(m_hwnd)) {
-                    COMPOSITIONFORM cf{};
-                    cf.dwStyle = CFS_POINT;
-                    cf.ptCurrentPos.x = static_cast<LONG>(caret->x * m_dpiScale);
-                    cf.ptCurrentPos.y = static_cast<LONG>((caret->y + caret->h) * m_dpiScale);
-                    ImmSetCompositionWindow(himc, &cf);
-                    ImmReleaseContext(m_hwnd, himc);
-                }
-            }
-        }
-        return DefWindowProcW(m_hwnd, msg, wParam, lParam);
-    }
-    case kMsgDispatchWake: {
-        if (m_dispatcher && m_dispatcher->Drain() > 0) {
-            RecalculateWindowSizeToContent();
-            RenderIfNeeded();
-        }
-        return 0;
-    }
-    case WM_KEYDOWN: {
+    });
+}
+
+void PopupWindowHost::RegisterKeyboardRoutes() {
+    m_router.On(WM_KEYDOWN, [this](HWND, UINT, WPARAM wParam, LPARAM) -> std::optional<LRESULT> {
         const auto vk = static_cast<std::uint32_t>(wParam);
         const bool shiftDown = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
         const bool ctrlDown = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
@@ -393,8 +349,9 @@ LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_CHAR: {
+    });
+
+    m_router.On(WM_CHAR, [this](HWND, UINT, WPARAM wParam, LPARAM) -> std::optional<LRESULT> {
         const auto ch = static_cast<wchar_t>(wParam);
         if (ch == 27) return 0; // Escape handled in WM_KEYDOWN
         if (m_onTextChar && m_onTextChar(ch)) {
@@ -406,15 +363,68 @@ LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_ACTIVATE: {
+    });
+
+    m_router.On(WM_IME_STARTCOMPOSITION, [this](HWND, UINT, WPARAM, LPARAM) -> std::optional<LRESULT> {
+        if (m_doc) {
+            if (auto caret = m_doc->GetFocusedCaretRect()) {
+                if (HIMC himc = ImmGetContext(m_hwnd)) {
+                    COMPOSITIONFORM cf{};
+                    cf.dwStyle = CFS_POINT;
+                    cf.ptCurrentPos.x = static_cast<LONG>(caret->x * m_dpiScale);
+                    cf.ptCurrentPos.y = static_cast<LONG>((caret->y + caret->h) * m_dpiScale);
+                    ImmSetCompositionWindow(himc, &cf);
+                    ImmReleaseContext(m_hwnd, himc);
+                }
+            }
+        }
+        return std::nullopt; // Fall through to DefWindowProcW
+    });
+}
+
+void PopupWindowHost::RegisterSystemRoutes() {
+    m_router.On(WM_DROPFILES, [this](HWND, UINT, WPARAM wParam, LPARAM) -> std::optional<LRESULT> {
+        auto hDrop = reinterpret_cast<HDROP>(wParam);
+        POINT pt{};
+        DragQueryPoint(hDrop, &pt);
+        const UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
+        std::vector<std::wstring> paths;
+        paths.reserve(count);
+        for (UINT i = 0; i < count; ++i) {
+            const UINT len = DragQueryFileW(hDrop, i, nullptr, 0);
+            if (len > 0) {
+                std::wstring p(len, L'\0');
+                DragQueryFileW(hDrop, i, p.data(), len + 1);
+                paths.push_back(std::move(p));
+            }
+        }
+        DragFinish(hDrop);
+        if (m_doc && !paths.empty()) {
+            const float invScale = 1.0f / std::max(1.0f, m_dpiScale);
+            if (m_doc->OnDropFiles(static_cast<float>(pt.x) * invScale, static_cast<float>(pt.y) * invScale, paths)) {
+                RenderIfNeeded();
+            }
+        }
+        return 0;
+    });
+
+    m_router.On(kMsgDispatchWake, [this](HWND, UINT, WPARAM, LPARAM) -> std::optional<LRESULT> {
+        if (m_dispatcher && m_dispatcher->Drain() > 0) {
+            RecalculateWindowSizeToContent();
+            RenderIfNeeded();
+        }
+        return 0;
+    });
+
+    m_router.On(WM_ACTIVATE, [this](HWND, UINT, WPARAM wParam, LPARAM) -> std::optional<LRESULT> {
         if (LOWORD(wParam) == WA_INACTIVE && m_opts.dismissOnDeactivate && !m_closing) {
             if (m_onDismiss) m_onDismiss();
             Close();
         }
         return 0;
-    }
-    case WM_DPICHANGED: {
+    });
+
+    m_router.On(WM_DPICHANGED, [this](HWND, UINT, WPARAM wParam, LPARAM lParam) -> std::optional<LRESULT> {
         const UINT newDpi = HIWORD(wParam);
         if (newDpi >= 96) {
             m_dpiScale = static_cast<float>(newDpi) / 96.0f;
@@ -429,22 +439,25 @@ LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             }
         }
         return 0;
-    }
-    case WM_PAINT: {
+    });
+
+    m_router.On(WM_PAINT, [this](HWND, UINT, WPARAM, LPARAM) -> std::optional<LRESULT> {
         ValidateRect(m_hwnd, nullptr);
         if (m_doc) {
             m_doc->MarkDirty();
             RenderIfNeeded();
         }
         return 0;
-    }
-    case WM_DESTROY: {
+    });
+
+    m_router.On(WM_DESTROY, [this](HWND, UINT, WPARAM, LPARAM) -> std::optional<LRESULT> {
         m_closing = true;
         return 0;
-    }
-    default:
-        return DefWindowProcW(m_hwnd, msg, wParam, lParam);
-    }
+    });
+}
+
+LRESULT PopupWindowHost::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
+    return m_router.Dispatch(m_hwnd, msg, wParam, lParam);
 }
 
 } // namespace novaui3::win32

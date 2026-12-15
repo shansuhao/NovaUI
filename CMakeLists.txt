@@ -78,6 +78,8 @@ endif()
 # Strictly ZERO <Windows.h>, ZERO D2D, ZERO D3D12 — Desktop & Game UI Ready
 # ============================================================================
 add_library(NovaUICore STATIC
+    core/src/ConfigHierarchy.cpp
+    core/src/Application.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -153,6 +155,7 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
         backends/win32-d2d/src/Win32XInputDevice.cpp
         backends/win32-d2d/src/VectorIconLibrary.cpp
         backends/win32-d2d/src/D2DRenderBackend.cpp
+        backends/win32-d2d/src/Win32MessageRouter.cpp
         backends/win32-d2d/src/PopupWindowHost.cpp
         backends/win32-d2d/src/HotReloadWatcher.cpp
     )
@@ -284,6 +287,17 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIV10Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIV10Tests COMMAND NovaUIV10Tests)
+
+    add_executable(NovaUIPhase1Tests tests/NovaUIPhase1Tests.cpp)
+    target_link_libraries(NovaUIPhase1Tests PRIVATE NovaUI::Core)
+    if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
+        target_link_libraries(NovaUIPhase1Tests PRIVATE NovaUI::Win32D2D)
+        target_compile_definitions(NovaUIPhase1Tests PRIVATE NOVAUI_HAS_WIN32_D2D=1)
+    endif()
+    if(MSVC)
+        target_compile_options(NovaUIPhase1Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIPhase1Tests COMMAND NovaUIPhase1Tests)
 endif()
 
 # ============================================================================

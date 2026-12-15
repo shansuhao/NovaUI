@@ -5,6 +5,7 @@
 #include <string>
 #include "NovaUI3/Document.h"
 #include "NovaUI3BackendWin32/D2DRenderBackend.h"
+#include "NovaUI3BackendWin32/Win32MessageRouter.h"
 
 namespace novaui3::win32 {
 
@@ -38,7 +39,7 @@ struct PopupWindowOptions {
 // ============================================================================
 class PopupWindowHost {
 public:
-    PopupWindowHost() = default;
+    PopupWindowHost();
     ~PopupWindowHost();
 
     PopupWindowHost(const PopupWindowHost&) = delete;
@@ -57,12 +58,18 @@ public:
 
     [[nodiscard]] HWND Handle() const noexcept { return m_hwnd; }
     [[nodiscard]] float DpiScale() const noexcept { return m_dpiScale; }
+    [[nodiscard]] Win32MessageRouter& MessageRouter() noexcept { return m_router; }
 
 private:
     static LRESULT CALLBACK StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     LRESULT HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam);
+    void RegisterPointerRoutes();
+    void RegisterKeyboardRoutes();
+    void RegisterSystemRoutes();
     void RenderIfNeeded();
     void ClampPositionToWorkArea(int& xPx, int& yPx, int wPx, int hPx) const;
+
+    Win32MessageRouter m_router;
 
     HWND m_hwnd{nullptr};
     UIDocument* m_doc{nullptr};

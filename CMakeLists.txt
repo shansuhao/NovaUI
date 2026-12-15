@@ -80,6 +80,8 @@ endif()
 add_library(NovaUICore STATIC
     core/src/ConfigHierarchy.cpp
     core/src/Application.cpp
+    core/src/Template/ExprEngine.cpp
+    core/src/Template/TemplateControlFlow.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -298,6 +300,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIPhase1Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIPhase1Tests COMMAND NovaUIPhase1Tests)
+
+    add_executable(NovaUIPhase2Tests tests/NovaUIPhase2Tests.cpp)
+    target_link_libraries(NovaUIPhase2Tests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIPhase2Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIPhase2Tests COMMAND NovaUIPhase2Tests)
 endif()
 
 # ============================================================================

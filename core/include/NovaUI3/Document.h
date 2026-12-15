@@ -5,14 +5,18 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "NovaUI3/AnimationEngine.h"
+#include "NovaUI3/ConfigHierarchy.h"
 #include "NovaUI3/Diagnostics.h"
 #include "NovaUI3/Element.h"
 #include "NovaUI3/FrameArena.h"
 #include "NovaUI3/Reactive.h"
 #include "NovaUI3/RenderBackend.h"
 #include "NovaUI3/StyleSheet.h"
+#include "NovaUI3/Template/EvalContext.h"
+#include "NovaUI3/VfsAssetManager.h"
 
 namespace novaui3 {
 
@@ -38,10 +42,12 @@ public:
     bool LoadStyleSheetFromFile(const std::filesystem::path& path);
     bool LoadStyleSheetFromString(const std::string& nssText);
 
-    // Bind global orchestrators & ViewModel
+    // Bind global orchestrators, VFS, Config & ViewModel
     void SetCommandRegistry(std::shared_ptr<CommandRegistry> reg) { m_globalCommands = std::move(reg); }
     void SetSlotRegistry(std::shared_ptr<SlotRegistry> reg) { m_slots = std::move(reg); }
     void SetViewModel(std::shared_ptr<ViewModel> vm) { m_viewModel = std::move(vm); }
+    void SetVfs(std::shared_ptr<VfsAssetManager> vfs) { m_vfs = std::move(vfs); }
+    void SetConfig(const ConfigHierarchy* cfg) noexcept { m_config = cfg; }
     void SetTheme(const std::string& themeName);
 
     // Load main .nxml View
@@ -98,16 +104,45 @@ public:
     void FocusElement(const std::shared_ptr<UIElement>& elem);
 
 private:
+    using SlotContentMap = std::unordered_map<std::string, std::vector<std::string>>;
+
     struct BuildContext {
         const ParamBag* props{nullptr};
         const DataRecord* itemData{nullptr};
+        EvalContext eval{};
+        const SlotContentMap* slotContents{nullptr};
+        std::unordered_set<std::string>* activeIncludes{nullptr};
     };
 
     std::shared_ptr<UIElement> BuildNode(const pugi::xml_node& node, const BuildContext& ctx);
+    void BuildChildrenWithControlFlow(
+        const std::shared_ptr<UIElement>& parent,
+        const pugi::xml_node& xmlParent,
+        const BuildContext& ctx,
+        std::string& outItemTemplateXml);
+    std::shared_ptr<UIElement> BuildIfChainAnchor(
+        const std::vector<pugi::xml_node>& branchNodes,
+        const BuildContext& ctx);
+    std::shared_ptr<UIElement> BuildSwitchAnchor(
+        const pugi::xml_node& switchNode,
+        const BuildContext& ctx);
+    std::shared_ptr<UIElement> BuildForEachAnchor(
+        const pugi::xml_node& forEachNode,
+        const BuildContext& ctx);
+    std::shared_ptr<UIElement> BuildWhileAnchor(
+        const pugi::xml_node& whileNode,
+        const BuildContext& ctx);
+    std::shared_ptr<UIElement> BuildIncludeNode(
+        const pugi::xml_node& includeNode,
+        const BuildContext& ctx);
     std::shared_ptr<UIElement> InstantiateComponent(
         const ComponentDefinition& def,
         const pugi::xml_node& callSite,
         const BuildContext& parentCtx);
+    void PopulateSlotContent(
+        const std::shared_ptr<UIElement>& host,
+        const std::string& slotName,
+        const BuildContext& ctx);
     void PopulateItemsControl(
         const std::shared_ptr<UIElement>& host,
         const std::string& collectionKey,
@@ -122,7 +157,15 @@ private:
     void UpdateSliderFromX(const std::shared_ptr<UIElement>& slider, float x);
     void PaintTooltipOverlay(RenderCommandList& out) const;
 
-    std::string EvaluateExprString(std::string_view raw, const BuildContext& ctx) const;
+    std::string EvaluateExprString(
+        std::string_view raw,
+        const BuildContext& ctx,
+        std::unordered_set<std::string>* outDeps = nullptr) const;
+    EvalContext MakeEvalContext(const BuildContext& ctx) const;
+    void SubscribeDependencies(
+        const std::shared_ptr<UIElement>& host,
+        const std::unordered_set<std::string>& deps,
+        std::function<void()> onInvalidate);
     void ParseEventBinding(std::string_view raw, EventBinding& out) const;
     void DispatchEvent(const std::shared_ptr<UIElement>& elem, const EventBinding& binding);
     void UpdateElementStatesRecursive(const std::shared_ptr<UIElement>& elem, bool immediate);
@@ -135,6 +178,9 @@ private:
     std::shared_ptr<CommandRegistry> m_globalCommands;
     std::shared_ptr<SlotRegistry> m_slots;
     std::shared_ptr<ViewModel> m_viewModel;
+    std::shared_ptr<VfsAssetManager> m_vfs;
+    const ConfigHierarchy* m_config{nullptr};
+    std::shared_ptr<bool> m_aliveToken{std::make_shared<bool>(true)};
 
     std::filesystem::path m_viewPath;
     std::string m_lastViewXml;

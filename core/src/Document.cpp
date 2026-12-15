@@ -8,14 +8,6 @@ namespace novaui3 {
 
 namespace {
 
-std::string Trim(std::string_view s) {
-    std::size_t a = 0;
-    while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
-    std::size_t b = s.size();
-    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
-    return std::string(s.substr(a, b - a));
-}
-
 std::vector<std::string> SplitClasses(std::string_view s) {
     std::vector<std::string> out;
     std::size_t i = 0;
@@ -199,40 +191,6 @@ bool UIDocument::Reload() {
     return false;
 }
 
-std::string UIDocument::EvaluateExprString(std::string_view raw, const BuildContext& ctx) const {
-    const std::string trimmed = Trim(raw);
-    if (trimmed.size() < 3 || trimmed.front() != '{' || trimmed.back() != '}') {
-        return std::string(raw);
-    }
-    const std::string inner = Trim(trimmed.substr(1, trimmed.size() - 2));
-
-    if (inner.starts_with("Prop ") && ctx.props) {
-        const std::string key = Trim(inner.substr(5));
-        if (auto it = ctx.props->find(key); it != ctx.props->end()) {
-            return VariantToUtf8(it->second);
-        }
-        return {};
-    }
-    if (inner.starts_with("Item.") && ctx.itemData) {
-        const std::string key = Trim(inner.substr(5));
-        if (auto it = ctx.itemData->find(key); it != ctx.itemData->end()) {
-            return VariantToUtf8(it->second);
-        }
-        return {};
-    }
-    if (inner.starts_with("Binding ") && m_viewModel) {
-        std::string key = Trim(inner.substr(8));
-        if (const std::size_t comma = key.find(','); comma != std::string::npos) {
-            key = Trim(key.substr(0, comma));
-        }
-        if (auto acc = m_viewModel->FindProp(key)) {
-            return VariantToUtf8(acc->Get());
-        }
-        return {};
-    }
-    return std::string(raw);
-}
-
 void UIDocument::ParseEventBinding(std::string_view raw, EventBinding& out) const {
     const std::string s = Trim(raw);
     if (s.empty()) return;
@@ -266,9 +224,30 @@ std::shared_ptr<UIElement> UIDocument::InstantiateComponent(
     pugi::xml_document tplDoc;
     if (!tplDoc.load_string(def.templateXml.c_str())) return nullptr;
 
+    // Collect call-site projected slot contents (<SlotContent Name="..."> and default children)
+    SlotContentMap projectedSlots;
+    for (const auto& child : callSite.children()) {
+        if (child.type() != pugi::node_element) continue;
+        const std::string_view cname = child.name();
+        if (cname == "Params") continue;
+        if (cname == "SlotContent") {
+            const std::string sname = child.attribute("Name").as_string();
+            for (const auto& sc : child.children()) {
+                if (sc.type() == pugi::node_element) {
+                    projectedSlots[sname].push_back(SerializeNodeXml(sc));
+                }
+            }
+        } else {
+            projectedSlots[""].push_back(SerializeNodeXml(child));
+        }
+    }
+
     BuildContext compCtx;
     compCtx.props = &resolvedProps;
     compCtx.itemData = parentCtx.itemData;
+    compCtx.eval = parentCtx.eval;
+    compCtx.slotContents = &projectedSlots;
+    compCtx.activeIncludes = parentCtx.activeIncludes;
 
     auto elem = BuildNode(tplDoc.first_child(), compCtx);
     if (!elem) return nullptr;
@@ -634,36 +613,16 @@ std::shared_ptr<UIElement> UIDocument::BuildNode(const pugi::xml_node& node, con
         }
     }
 
-    // Parse children & special child blocks (<Params>, <ItemTemplate>)
+    // Parse children, control-flow directives (<If>/<Switch>/<ForEach>/<While>/<Include>) & <Params>/<ItemTemplate>
     std::string itemTemplateXml;
-    for (const auto& child : node.children()) {
-        if (child.type() != pugi::node_element) continue;
-        const std::string cname = child.name();
-        if (cname == "Params") {
-            for (const auto& p : child.children("Param")) {
-                const std::string pk = p.attribute("Key").as_string();
-                const std::string pv = EvaluateExprString(p.attribute("Value").as_string(), ctx);
-                if (!pk.empty()) elem->params[pk] = pv;
-            }
-        } else if (cname == "ItemTemplate") {
-            for (const auto& tplChild : child.children()) {
-                if (tplChild.type() == pugi::node_element) {
-                    itemTemplateXml += SerializeNodeXml(tplChild);
-                }
-            }
-        } else {
-            if (auto childElem = BuildNode(child, ctx)) {
-                elem->AddChild(std::move(childElem));
-            }
-        }
-    }
+    BuildChildrenWithControlFlow(elem, node, ctx, itemTemplateXml);
 
     if (et == ElementType::ItemsControl && !itemsSourceKey.empty() && !itemTemplateXml.empty()) {
         PopulateItemsControl(elem, itemsSourceKey, itemTemplateXml, keyField);
     } else if (et == ElementType::VirtualizingList && !itemsSourceKey.empty() && !itemTemplateXml.empty()) {
         PopulateVirtualizingList(elem, itemsSourceKey, itemTemplateXml);
-    } else if (et == ElementType::Slot && !slotName.empty()) {
-        PopulateSlot(elem, slotName);
+    } else if (et == ElementType::Slot) {
+        PopulateSlotContent(elem, slotName, ctx);
     }
 
     return elem;

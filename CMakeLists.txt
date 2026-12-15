@@ -85,37 +85,56 @@ else()
 endif()
 
 set(NOVAUI_GEN_DIR "${CMAKE_BINARY_DIR}/generated")
+set(NOVAUI_WIDGET_MANIFESTS
+    # L1 Primitives (10)
+    core/widgets/primitives/TextBlock.ui
+    core/widgets/primitives/Icon.ui
+    core/widgets/primitives/Image.ui
+    core/widgets/primitives/Divider.ui
+    core/widgets/primitives/Badge.ui
+    core/widgets/primitives/ProgressBar.ui
+    core/widgets/primitives/Spinner.ui
+    core/widgets/primitives/Button.ui
+    core/widgets/primitives/CheckBox.ui
+    core/widgets/primitives/RadioButton.ui
+    # L2 Layout Panels (6)
+    core/widgets/panels/Border.ui
+    core/widgets/panels/StackPanel.ui
+    core/widgets/panels/Grid.ui
+    core/widgets/panels/WrapPanel.ui
+    core/widgets/panels/DockPanel.ui
+    core/widgets/panels/Canvas.ui
+)
+
 set(NOVAUI_GENERATED_WIDGET_HEADERS "")
 set(NOVAUI_GENERATED_WIDGET_SOURCES "")
+set(NOVAUI_BATCH_UI_ARGS "")
+set(NOVAUI_BATCH_DEPENDS NovaUIC)
 
-function(novaui_compile_widget_manifest UI_REL_PATH)
+foreach(UI_REL_PATH IN LISTS NOVAUI_WIDGET_MANIFESTS)
     get_filename_component(WIDGET_NAME "${UI_REL_PATH}" NAME_WE)
     get_filename_component(WIDGET_DIR "${UI_REL_PATH}" DIRECTORY)
     set(UI_ABS "${CMAKE_CURRENT_SOURCE_DIR}/${UI_REL_PATH}")
     set(NXML_ABS "${CMAKE_CURRENT_SOURCE_DIR}/${WIDGET_DIR}/${WIDGET_NAME}.nxml")
     set(NSS_ABS "${CMAKE_CURRENT_SOURCE_DIR}/${WIDGET_DIR}/${WIDGET_NAME}.nss")
-    set(OUT_HPP "${NOVAUI_GEN_DIR}/NovaUI3/Widgets/${WIDGET_NAME}.gen.hpp")
-    set(OUT_CPP "${NOVAUI_GEN_DIR}/src/${WIDGET_NAME}.gen.cpp")
+    list(APPEND NOVAUI_GENERATED_WIDGET_HEADERS "${NOVAUI_GEN_DIR}/NovaUI3/Widgets/${WIDGET_NAME}.gen.hpp")
+    list(APPEND NOVAUI_GENERATED_WIDGET_SOURCES "${NOVAUI_GEN_DIR}/src/${WIDGET_NAME}.gen.cpp")
+    list(APPEND NOVAUI_BATCH_UI_ARGS "${UI_ABS}")
+    list(APPEND NOVAUI_BATCH_DEPENDS "${UI_ABS}" "${NXML_ABS}" "${NSS_ABS}")
+endforeach()
 
-    add_custom_command(
-        OUTPUT "${OUT_HPP}" "${OUT_CPP}"
-        COMMAND $<TARGET_FILE:NovaUIC> --ui "${UI_ABS}" --out "${OUT_HPP}" --out-cpp "${OUT_CPP}"
-        DEPENDS NovaUIC "${UI_ABS}" "${NXML_ABS}" "${NSS_ABS}"
-        COMMENT "[NovaUIC] Generating ${WIDGET_NAME}.gen.hpp + .gen.cpp from ${UI_REL_PATH}"
-        VERBATIM
-    )
-    list(APPEND NOVAUI_GENERATED_WIDGET_HEADERS "${OUT_HPP}")
-    list(APPEND NOVAUI_GENERATED_WIDGET_SOURCES "${OUT_CPP}")
-    set(NOVAUI_GENERATED_WIDGET_HEADERS "${NOVAUI_GENERATED_WIDGET_HEADERS}" PARENT_SCOPE)
-    set(NOVAUI_GENERATED_WIDGET_SOURCES "${NOVAUI_GENERATED_WIDGET_SOURCES}" PARENT_SCOPE)
-endfunction()
-
-novaui_compile_widget_manifest("core/widgets/primitives/Button.ui")
-novaui_compile_widget_manifest("core/widgets/primitives/CheckBox.ui")
-novaui_compile_widget_manifest("core/widgets/primitives/RadioButton.ui")
-novaui_compile_widget_manifest("core/widgets/primitives/Badge.ui")
-novaui_compile_widget_manifest("core/widgets/primitives/ProgressBar.ui")
-novaui_compile_widget_manifest("core/widgets/primitives/Spinner.ui")
+# Single-process batch codegen (eliminates repeated process-spawn overhead + preserves mtimes)
+add_custom_command(
+    OUTPUT ${NOVAUI_GENERATED_WIDGET_HEADERS} ${NOVAUI_GENERATED_WIDGET_SOURCES}
+    COMMAND $<TARGET_FILE:NovaUIC>
+        --batch
+        --out-hpp-dir "${NOVAUI_GEN_DIR}/NovaUI3/Widgets"
+        --out-cpp-dir "${NOVAUI_GEN_DIR}/src"
+        ${NOVAUI_BATCH_UI_ARGS}
+    DEPENDS ${NOVAUI_BATCH_DEPENDS}
+    COMMENT "[NovaUIC] Batch generating all widget .gen.hpp + .gen.cpp manifests"
+    VERBATIM
+)
 
 # Fast standalone codegen target for instant IDE IntelliSense before writing C++
 add_custom_target(NovaUIC_Gen DEPENDS ${NOVAUI_GENERATED_WIDGET_HEADERS} ${NOVAUI_GENERATED_WIDGET_SOURCES})
@@ -133,12 +152,18 @@ add_library(NovaUICore STATIC
     core/src/Template/TemplateControlFlow.cpp
     core/src/Widgets/WidgetRegistry.cpp
     core/src/Widgets/OverlayHost.cpp
-    core/src/Widgets/Primitives/Button.cpp
-    core/src/Widgets/Primitives/CheckBox.cpp
-    core/src/Widgets/Primitives/RadioButton.cpp
+    core/src/Widgets/Primitives/TextBlock.cpp
+    core/src/Widgets/Primitives/Icon.cpp
+    core/src/Widgets/Primitives/Image.cpp
+    core/src/Widgets/Primitives/Divider.cpp
     core/src/Widgets/Primitives/Badge.cpp
     core/src/Widgets/Primitives/ProgressBar.cpp
     core/src/Widgets/Primitives/Spinner.cpp
+    core/src/Widgets/Primitives/Button.cpp
+    core/src/Widgets/Primitives/CheckBox.cpp
+    core/src/Widgets/Primitives/RadioButton.cpp
+    core/src/Widgets/Panels/Border.cpp
+    core/src/Widgets/Panels/StackPanel.cpp
     core/src/Widgets/Panels/Grid.cpp
     core/src/Widgets/Panels/WrapPanel.cpp
     core/src/Widgets/Panels/DockPanel.cpp

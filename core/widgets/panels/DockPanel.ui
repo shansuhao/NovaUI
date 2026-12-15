@@ -1,0 +1,7 @@
+[widget]
+name = DockPanel
+tag = DockPanel
+class = DockPanel
+view = DockPanel.nxml
+style = DockPanel.nss
+layer = L2

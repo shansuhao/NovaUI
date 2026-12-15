@@ -1,0 +1,7 @@
+[widget]
+name = StackPanel
+tag = StackPanel
+class = StackPanelWidget
+view = StackPanel.nxml
+style = StackPanel.nss
+layer = L2

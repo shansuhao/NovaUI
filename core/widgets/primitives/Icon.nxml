@@ -1,0 +1,5 @@
+<CustomUI Name="Icon">
+    <Prop Name="Name" Type="string" Default="" />
+    <Prop Name="Size" Type="float" Default="16" />
+    <Icon Id="root" Class="nv-icon" />
+</CustomUI>

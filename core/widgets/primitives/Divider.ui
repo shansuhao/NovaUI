@@ -1,0 +1,7 @@
+[widget]
+name = Divider
+tag = Divider
+class = DividerWidget
+view = Divider.nxml
+style = Divider.nss
+layer = L1

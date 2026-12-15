@@ -1,0 +1,8 @@
+<CustomUI Name="WrapPanel">
+    <Prop Name="Orientation" Type="string" Default="Horizontal" />
+    <Prop Name="ItemGap" Type="float" Default="8" />
+    <Prop Name="LineGap" Type="float" Default="8" />
+    <WrapPanel Id="root" Class="nv-wrap-panel">
+        <Slot />
+    </WrapPanel>
+</CustomUI>

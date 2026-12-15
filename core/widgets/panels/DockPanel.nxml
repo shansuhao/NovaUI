@@ -1,0 +1,6 @@
+<CustomUI Name="DockPanel">
+    <Prop Name="LastChildFill" Type="bool" Default="true" />
+    <DockPanel Id="root" Class="nv-dock-panel">
+        <Slot />
+    </DockPanel>
+</CustomUI>

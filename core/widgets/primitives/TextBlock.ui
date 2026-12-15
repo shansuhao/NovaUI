@@ -1,0 +1,7 @@
+[widget]
+name = TextBlock
+tag = TextBlock
+class = TextBlockWidget
+view = TextBlock.nxml
+style = TextBlock.nss
+layer = L1

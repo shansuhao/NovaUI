@@ -1,0 +1,7 @@
+<CustomUI Name="StackPanel">
+    <Prop Name="Orientation" Type="string" Default="Vertical" />
+    <Prop Name="Gap" Type="float" Default="0" />
+    <StackPanel Id="root" Class="nv-stack-panel">
+        <Slot />
+    </StackPanel>
+</CustomUI>

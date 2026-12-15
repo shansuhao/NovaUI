@@ -453,6 +453,8 @@ std::shared_ptr<UIElement> UIDocument::BuildNode(const pugi::xml_node& node, con
     const ElementType et = elem ? elem->type : TagToElementType(tagName);
     if (!elem) {
         elem = std::make_shared<UIElement>(tagName, et);
+    } else {
+        elem->tag = tagName;
     }
     elem->AttachRegistry(&m_handleRegistry);
 

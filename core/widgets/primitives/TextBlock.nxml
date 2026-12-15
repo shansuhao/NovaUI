@@ -1,0 +1,7 @@
+<CustomUI Name="TextBlock">
+    <Prop Name="Text" Type="string" Default="" />
+    <Prop Name="Wrap" Type="bool" Default="false" />
+    <Prop Name="MaxLines" Type="int" Default="0" />
+    <Prop Name="Ellipsis" Type="bool" Default="true" />
+    <TextBlock Id="root" Class="nv-text" />
+</CustomUI>

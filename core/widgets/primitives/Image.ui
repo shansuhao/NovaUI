@@ -1,0 +1,7 @@
+[widget]
+name = Image
+tag = Image
+class = ImageWidget
+view = Image.nxml
+style = Image.nss
+layer = L1

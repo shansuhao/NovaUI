@@ -1,10 +1,11 @@
 #include "NovaUI3/Widgets/Panels/DockPanel.h"
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
+#include "NovaUI3/Widgets/DockPanel.gen.hpp"
 
 namespace novaui3 {
 
-DockPanel::DockPanel() : UIElement("DockPanel", ElementType::Box) {}
+DockPanel::DockPanel() : UIElement(std::string(generated::DockPanelGen::kTagName), ElementType::Box) {}
 
 std::string DockPanel::GetDockEdge(const UIElement& child) {
     if (auto it = child.attachedProps.find("DockPanel.Dock"); it != child.attachedProps.end()) {
@@ -18,7 +19,7 @@ std::string DockPanel::GetDockEdge(const UIElement& child) {
 
 bool DockPanel::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "LastChildFill") {
+    if (name == generated::DockPanelGen::Props::kLastChildFill) {
         const std::string low = ToLower(evalVal);
         m_lastChildFill = !(low == "false" || low == "0");
         return true;

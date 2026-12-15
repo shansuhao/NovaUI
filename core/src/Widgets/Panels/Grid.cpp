@@ -1,10 +1,11 @@
 #include "NovaUI3/Widgets/Panels/Grid.h"
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
+#include "NovaUI3/Widgets/Grid.gen.hpp"
 
 namespace novaui3 {
 
-GridPanel::GridPanel() : UIElement("Grid", ElementType::Box) {}
+GridPanel::GridPanel() : UIElement(std::string(generated::GridGen::kTagName), ElementType::Box) {}
 
 std::vector<GridTrack> GridPanel::ParseTrackSpec(std::string_view spec) {
     std::vector<GridTrack> out;

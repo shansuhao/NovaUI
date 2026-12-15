@@ -1,0 +1,7 @@
+<CustomUI Name="Border">
+    <Prop Name="CornerRadius" Type="float" Default="8" />
+    <Prop Name="BorderWidth" Type="float" Default="1" />
+    <Border Id="root" Class="nv-border">
+        <Slot />
+    </Border>
+</CustomUI>

@@ -1,0 +1,7 @@
+[widget]
+name = Canvas
+tag = Canvas
+class = CanvasPanel
+view = Canvas.nxml
+style = Canvas.nss
+layer = L2

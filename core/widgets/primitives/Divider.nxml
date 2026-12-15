@@ -1,0 +1,5 @@
+<CustomUI Name="Divider">
+    <Prop Name="Orientation" Type="string" Default="Horizontal" />
+    <Prop Name="Label" Type="string" Default="" />
+    <Divider Id="root" Class="nv-divider" />
+</CustomUI>

@@ -12,8 +12,19 @@
 #include "NovaUI3/Widgets/Primitives/CheckBox.h"
 #include "NovaUI3/Widgets/Primitives/ProgressBar.h"
 #include "NovaUI3/Widgets/Primitives/RadioButton.h"
+#include "NovaUI3/Widgets/Border.gen.hpp"
 #include "NovaUI3/Widgets/Button.gen.hpp"
+#include "NovaUI3/Widgets/Canvas.gen.hpp"
 #include "NovaUI3/Widgets/CheckBox.gen.hpp"
+#include "NovaUI3/Widgets/Divider.gen.hpp"
+#include "NovaUI3/Widgets/DockPanel.gen.hpp"
+#include "NovaUI3/Widgets/Grid.gen.hpp"
+#include "NovaUI3/Widgets/Icon.gen.hpp"
+#include "NovaUI3/Widgets/Image.gen.hpp"
+#include "NovaUI3/Widgets/StackPanel.gen.hpp"
+#include "NovaUI3/Widgets/TextBlock.gen.hpp"
+#include "NovaUI3/Widgets/WrapPanel.gen.hpp"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 #include "NovaUI3/Widgets/Primitives/Spinner.h"
 
 namespace {
@@ -225,6 +236,35 @@ void TestSixPiecePipelineAndKeyboardA11y() {
     std::cout << "[PASS] TestSixPiecePipelineAndKeyboardA11y\n";
 }
 
+void TestAllSixteenWave1WidgetsBatchGenerated() {
+    novaui3::RegisterBuiltInWidgets();
+    const auto& reg = novaui3::WidgetRegistry::Instance();
+
+    // All 16 Wave-1 components + aliases registered in WidgetRegistry
+    for (const char* tag : {
+             "TextBlock", "Text", "Label", "Icon", "Image", "Divider",
+             "Badge", "ProgressBar", "Spinner", "Button", "CheckBox", "RadioButton",
+             "Border", "Box", "StackPanel", "VStack", "HStack",
+             "Grid", "WrapPanel", "DockPanel", "Canvas"}) {
+        assert(reg.Contains(tag));
+        assert(reg.Create(tag) != nullptr);
+    }
+
+    // Verify NovaUIC --batch generated .gen.hpp/.gen.cpp for all panels & core primitives
+    assert(!novaui3::generated::TextBlockGen::DefaultNxml().empty());
+    assert(!novaui3::generated::IconGen::DefaultNss().empty());
+    assert(!novaui3::generated::ImageGen::DefaultNxml().empty());
+    assert(!novaui3::generated::DividerGen::DefaultNss().empty());
+    assert(!novaui3::generated::BorderGen::DefaultNxml().empty());
+    assert(!novaui3::generated::StackPanelGen::DefaultNss().empty());
+    assert(!novaui3::generated::GridGen::DefaultNxml().empty());
+    assert(!novaui3::generated::WrapPanelGen::DefaultNss().empty());
+    assert(!novaui3::generated::DockPanelGen::DefaultNxml().empty());
+    assert(!novaui3::generated::CanvasGen::DefaultNss().empty());
+
+    std::cout << "[PASS] TestAllSixteenWave1WidgetsBatchGenerated\n";
+}
+
 } // namespace
 
 int main() {
@@ -232,6 +272,7 @@ int main() {
     TestWrapDockAndCanvasPanels();
     TestPrimitivesThemeAndInteractions();
     TestSixPiecePipelineAndKeyboardA11y();
+    TestAllSixteenWave1WidgetsBatchGenerated();
     std::cout << "ALL NovaUIWave1Tests PASSED!\n";
     return 0;
 }

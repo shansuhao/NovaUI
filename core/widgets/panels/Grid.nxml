@@ -1,0 +1,9 @@
+<CustomUI Name="Grid">
+    <Prop Name="Columns" Type="string" Default="*" />
+    <Prop Name="Rows" Type="string" Default="*" />
+    <Prop Name="ColumnGap" Type="float" Default="0" />
+    <Prop Name="RowGap" Type="float" Default="0" />
+    <Grid Id="root" Class="nv-grid">
+        <Slot />
+    </Grid>
+</CustomUI>

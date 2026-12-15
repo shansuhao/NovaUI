@@ -1,0 +1,7 @@
+[widget]
+name = Border
+tag = Border
+class = BorderPanel
+view = Border.nxml
+style = Border.nss
+layer = L2

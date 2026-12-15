@@ -1,0 +1,7 @@
+[widget]
+name = WrapPanel
+tag = WrapPanel
+class = WrapPanel
+view = WrapPanel.nxml
+style = WrapPanel.nss
+layer = L2

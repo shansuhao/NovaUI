@@ -1,0 +1,7 @@
+[widget]
+name = Icon
+tag = Icon
+class = IconWidget
+view = Icon.nxml
+style = Icon.nss
+layer = L1

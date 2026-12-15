@@ -1,0 +1,6 @@
+<CustomUI Name="Image">
+    <Prop Name="Src" Type="string" Default="" />
+    <Prop Name="Stretch" Type="string" Default="Uniform" />
+    <Prop Name="CornerRadius" Type="float" Default="0" />
+    <Image Id="root" Class="nv-image" />
+</CustomUI>

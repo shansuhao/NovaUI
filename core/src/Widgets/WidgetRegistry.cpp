@@ -1,14 +1,20 @@
 #include "NovaUI3/Widgets/WidgetRegistry.h"
+#include "NovaUI3/Widgets/Panels/Border.h"
 #include "NovaUI3/Widgets/Panels/Canvas.h"
 #include "NovaUI3/Widgets/Panels/DockPanel.h"
 #include "NovaUI3/Widgets/Panels/Grid.h"
+#include "NovaUI3/Widgets/Panels/StackPanel.h"
 #include "NovaUI3/Widgets/Panels/WrapPanel.h"
 #include "NovaUI3/Widgets/Primitives/Badge.h"
 #include "NovaUI3/Widgets/Primitives/Button.h"
 #include "NovaUI3/Widgets/Primitives/CheckBox.h"
+#include "NovaUI3/Widgets/Primitives/Divider.h"
+#include "NovaUI3/Widgets/Primitives/Icon.h"
+#include "NovaUI3/Widgets/Primitives/Image.h"
 #include "NovaUI3/Widgets/Primitives/ProgressBar.h"
 #include "NovaUI3/Widgets/Primitives/RadioButton.h"
 #include "NovaUI3/Widgets/Primitives/Spinner.h"
+#include "NovaUI3/Widgets/Primitives/TextBlock.h"
 
 namespace novaui3 {
 
@@ -45,15 +51,24 @@ void RegisterBuiltInWidgets() {
     s_registered = true;
 
     auto& reg = WidgetRegistry::Instance();
-    // L1 Primitives
-    reg.Register<ButtonWidget>("Button");
-    reg.Register<CheckBoxWidget>("CheckBox", {"Checkbox"});
-    reg.Register<RadioButtonWidget>("RadioButton", {"Radio"});
+
+    // L1 Primitives (10 Wave-1 widgets)
+    reg.Register<TextBlockWidget>("TextBlock", {"Text", "Label"});
+    reg.Register<IconWidget>("Icon");
+    reg.Register<ImageWidget>("Image");
+    reg.Register<DividerWidget>("Divider");
     reg.Register<BadgeWidget>("Badge");
     reg.Register<ProgressBarWidget>("ProgressBar");
     reg.Register<SpinnerWidget>("Spinner");
+    reg.Register<ButtonWidget>("Button");
+    reg.Register<CheckBoxWidget>("CheckBox", {"Checkbox"});
+    reg.Register<RadioButtonWidget>("RadioButton", {"Radio"});
 
-    // L2 Layout Panels
+    // L2 Layout Panels (6 Wave-1 panels)
+    reg.RegisterFactory("Border", []() { return std::make_shared<BorderPanel>("Border", ElementType::Border); });
+    reg.RegisterFactory("Box", []() { return std::make_shared<BorderPanel>("Box", ElementType::Box); });
+    reg.RegisterFactory("StackPanel", []() { return std::make_shared<StackPanelWidget>(StackOrientation::Vertical); }, {"VStack"});
+    reg.RegisterFactory("HStack", []() { return std::make_shared<StackPanelWidget>(StackOrientation::Horizontal); });
     reg.Register<GridPanel>("Grid");
     reg.Register<WrapPanel>("WrapPanel");
     reg.Register<DockPanel>("DockPanel");

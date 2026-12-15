@@ -1,0 +1,5 @@
+<CustomUI Name="Canvas">
+    <Canvas Id="root" Class="nv-canvas">
+        <Slot />
+    </Canvas>
+</CustomUI>

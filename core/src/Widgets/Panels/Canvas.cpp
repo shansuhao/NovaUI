@@ -1,9 +1,10 @@
 #include "NovaUI3/Widgets/Panels/Canvas.h"
 #include <algorithm>
+#include "NovaUI3/Widgets/Canvas.gen.hpp"
 
 namespace novaui3 {
 
-CanvasPanel::CanvasPanel() : UIElement("Canvas", ElementType::Box) {}
+CanvasPanel::CanvasPanel() : UIElement(std::string(generated::CanvasGen::kTagName), ElementType::Box) {}
 
 std::optional<float> CanvasPanel::GetAttachedFloat(const UIElement& el, const char* key) {
     if (auto it = el.attachedProps.find(key); it != el.attachedProps.end()) {

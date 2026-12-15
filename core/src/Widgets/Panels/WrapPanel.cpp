@@ -1,22 +1,24 @@
 #include "NovaUI3/Widgets/Panels/WrapPanel.h"
 #include <algorithm>
 #include "NovaUI3/StringUtils.h"
+#include "NovaUI3/Widgets/WrapPanel.gen.hpp"
 
 namespace novaui3 {
 
-WrapPanel::WrapPanel() : UIElement("WrapPanel", ElementType::Box) {}
+WrapPanel::WrapPanel() : UIElement(std::string(generated::WrapPanelGen::kTagName), ElementType::Box) {}
 
 bool WrapPanel::ApplyXmlAttribute(
     std::string_view name, std::string_view evalVal, const StyleSheet& /*sheet*/) {
-    if (name == "Orientation") {
+    using Props = generated::WrapPanelGen::Props;
+    if (name == Props::kOrientation) {
         m_horizontal = (ToLower(evalVal) != "vertical");
         return true;
     }
-    if (name == "ItemGap") {
+    if (name == Props::kItemGap) {
         m_itemGap = VariantToFloat(Variant{std::string(evalVal)}, 8.0f);
         return true;
     }
-    if (name == "LineGap") {
+    if (name == Props::kLineGap) {
         m_lineGap = VariantToFloat(Variant{std::string(evalVal)}, 8.0f);
         return true;
     }

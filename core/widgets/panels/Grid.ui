@@ -1,0 +1,7 @@
+[widget]
+name = Grid
+tag = Grid
+class = GridPanel
+view = Grid.nxml
+style = Grid.nss
+layer = L2

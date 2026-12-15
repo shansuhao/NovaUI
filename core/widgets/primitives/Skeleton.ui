@@ -1,0 +1,7 @@
+[widget]
+name = Skeleton
+tag = Skeleton
+class = SkeletonWidget
+view = Skeleton.nxml
+style = Skeleton.nss
+layer = L1

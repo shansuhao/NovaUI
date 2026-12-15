@@ -1,0 +1,7 @@
+[widget]
+name = ListView
+tag = ListView
+class = ListViewWidget
+view = ListView.nxml
+style = ListView.nss
+layer = L3

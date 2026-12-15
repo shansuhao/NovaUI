@@ -1,0 +1,6 @@
+<CustomUI Name="Toast">
+    <Prop Name="DurationSec" Type="float" Default="3.0" />
+    <Toast Id="root" Class="nv-toast">
+        <Slot />
+    </Toast>
+</CustomUI>

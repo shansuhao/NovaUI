@@ -1,0 +1,7 @@
+<CustomUI Name="DataGrid">
+    <Prop Name="RowHeight" Type="float" Default="32" />
+    <Prop Name="HeaderHeight" Type="float" Default="36" />
+    <DataGrid Id="root" Class="nv-data-grid">
+        <Slot />
+    </DataGrid>
+</CustomUI>

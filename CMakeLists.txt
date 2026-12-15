@@ -129,6 +129,14 @@ set(NOVAUI_WIDGET_MANIFESTS
     core/widgets/primitives/Avatar.ui
     core/widgets/overlays/Tooltip.ui
     core/widgets/overlays/Popover.ui
+    # Wave 4: Big-Data Virtualized Views & Modal Overlays (7)
+    core/widgets/views/ListView.ui
+    core/widgets/views/TreeView.ui
+    core/widgets/views/DataGrid.ui
+    core/widgets/overlays/ModalDialog.ui
+    core/widgets/overlays/Drawer.ui
+    core/widgets/overlays/Toast.ui
+    core/widgets/primitives/Skeleton.ui
 )
 
 set(NOVAUI_GENERATED_WIDGET_HEADERS "")
@@ -219,6 +227,13 @@ add_library(NovaUICore STATIC
     core/src/Widgets/Primitives/Avatar.cpp
     core/src/Widgets/Overlays/Tooltip.cpp
     core/src/Widgets/Overlays/Popover.cpp
+    core/src/Widgets/Views/ListView.cpp
+    core/src/Widgets/Views/TreeView.cpp
+    core/src/Widgets/Views/DataGrid.cpp
+    core/src/Widgets/Overlays/ModalDialog.cpp
+    core/src/Widgets/Overlays/Drawer.cpp
+    core/src/Widgets/Overlays/Toast.cpp
+    core/src/Widgets/Primitives/Skeleton.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -466,6 +481,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIWave3Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIWave3Tests COMMAND NovaUIWave3Tests)
+
+    add_executable(NovaUIWave4Tests tests/NovaUIWave4Tests.cpp)
+    target_link_libraries(NovaUIWave4Tests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIWave4Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIWave4Tests COMMAND NovaUIWave4Tests)
 endif()
 
 # ============================================================================

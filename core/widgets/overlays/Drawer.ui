@@ -1,0 +1,7 @@
+[widget]
+name = Drawer
+tag = Drawer
+class = DrawerWidget
+view = Drawer.nxml
+style = Drawer.nss
+layer = L4

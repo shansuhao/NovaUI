@@ -1,0 +1,7 @@
+[widget]
+name = ModalDialog
+tag = ModalDialog
+class = ModalDialogWidget
+view = ModalDialog.nxml
+style = ModalDialog.nss
+layer = L4

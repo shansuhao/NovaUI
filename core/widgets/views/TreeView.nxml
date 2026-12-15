@@ -1,0 +1,7 @@
+<CustomUI Name="TreeView">
+    <Prop Name="IndentPx" Type="float" Default="16" />
+    <Prop Name="RowHeight" Type="float" Default="28" />
+    <TreeView Id="root" Class="nv-tree-view">
+        <Slot />
+    </TreeView>
+</CustomUI>

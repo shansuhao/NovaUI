@@ -1,0 +1,7 @@
+<CustomUI Name="Skeleton">
+    <Prop Name="Shape" Type="string" Default="Rect" />
+    <Prop Name="Animated" Type="bool" Default="true" />
+    <Skeleton Id="root" Class="nv-skeleton">
+        <Slot />
+    </Skeleton>
+</CustomUI>

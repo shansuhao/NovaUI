@@ -1,0 +1,7 @@
+[widget]
+name = DataGrid
+tag = DataGrid
+class = DataGridWidget
+view = DataGrid.nxml
+style = DataGrid.nss
+layer = L3

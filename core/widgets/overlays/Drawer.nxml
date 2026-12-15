@@ -1,0 +1,7 @@
+<CustomUI Name="Drawer">
+    <Prop Name="Edge" Type="string" Default="Right" />
+    <Prop Name="Size" Type="float" Default="320" />
+    <Drawer Id="root" Class="nv-drawer">
+        <Slot />
+    </Drawer>
+</CustomUI>

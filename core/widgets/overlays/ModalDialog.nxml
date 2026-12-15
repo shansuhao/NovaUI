@@ -1,0 +1,8 @@
+<CustomUI Name="ModalDialog">
+    <Prop Name="Title" Type="string" Default="" />
+    <Prop Name="ConfirmText" Type="string" Default="OK" />
+    <Prop Name="CancelText" Type="string" Default="Cancel" />
+    <ModalDialog Id="root" Class="nv-modal-dialog">
+        <Slot />
+    </ModalDialog>
+</CustomUI>

@@ -1,0 +1,7 @@
+<CustomUI Name="ListView">
+    <Prop Name="ItemHeight" Type="float" Default="32" />
+    <Prop Name="MultiSelect" Type="bool" Default="false" />
+    <ListView Id="root" Class="nv-list-view">
+        <Slot />
+    </ListView>
+</CustomUI>

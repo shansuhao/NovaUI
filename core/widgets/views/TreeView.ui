@@ -1,0 +1,7 @@
+[widget]
+name = TreeView
+tag = TreeView
+class = TreeViewWidget
+view = TreeView.nxml
+style = TreeView.nss
+layer = L3

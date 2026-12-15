@@ -1,0 +1,7 @@
+[widget]
+name = Toast
+tag = Toast
+class = ToastWidget
+view = Toast.nxml
+style = Toast.nss
+layer = L4

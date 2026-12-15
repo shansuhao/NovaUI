@@ -1,0 +1,7 @@
+[Widget]
+name = CheckBox
+tag = CheckBox
+class = CheckBoxWidget
+tier = L1-Primitive
+view = CheckBox.nxml
+style = CheckBox.nss

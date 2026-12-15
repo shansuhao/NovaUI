@@ -17,6 +17,8 @@
 #include "NovaUI3/StyleSheet.h"
 #include "NovaUI3/Template/EvalContext.h"
 #include "NovaUI3/VfsAssetManager.h"
+#include "NovaUI3/Widgets/OverlayHost.h"
+#include "NovaUI3/Widgets/WidgetRegistry.h"
 
 namespace novaui3 {
 
@@ -32,7 +34,9 @@ struct ComponentDefinition {
 // ============================================================================
 class UIDocument {
 public:
-    UIDocument() : m_animEngine(&m_handleRegistry) {}
+    UIDocument() : m_animEngine(&m_handleRegistry) {
+        RegisterBuiltInWidgets();
+    }
 
     // Register reusable <Component Name="..."> templates from XML files or strings
     bool LoadComponentLibraryFromFile(const std::filesystem::path& path);
@@ -67,6 +71,8 @@ public:
     [[nodiscard]] AnimationEngine& Animations() noexcept { return m_animEngine; }
     [[nodiscard]] const AnimationEngine& Animations() const noexcept { return m_animEngine; }
     [[nodiscard]] FrameRingBuffer& FrameRing() noexcept { return m_frameRing; }
+    [[nodiscard]] OverlayHost& Overlays() noexcept { return m_overlays; }
+    [[nodiscard]] const OverlayHost& Overlays() const noexcept { return m_overlays; }
 
     // Canonical EventReply input routing (v0.6.5)
     EventReply DispatchMouseMove(float x, float y);
@@ -185,6 +191,7 @@ private:
     std::filesystem::path m_viewPath;
     std::string m_lastViewXml;
     std::shared_ptr<UIElement> m_root;
+    OverlayHost m_overlays;
 
     std::weak_ptr<UIElement> m_hovered;
     std::weak_ptr<UIElement> m_pressed;

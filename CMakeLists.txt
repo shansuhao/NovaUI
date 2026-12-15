@@ -74,14 +74,75 @@ else()
 endif()
 
 # ============================================================================
+# Tool 0: NovaUIC (Compile-Time Widget Code Generator: .ui/.nxml/.nss -> .gen.hpp)
+# ============================================================================
+add_executable(NovaUIC tools/NovaUIC/main.cpp)
+target_link_libraries(NovaUIC PRIVATE pugixml::pugixml)
+if(MSVC)
+    target_compile_options(NovaUIC PRIVATE /utf-8 /W4)
+else()
+    target_compile_options(NovaUIC PRIVATE -Wall -Wextra)
+endif()
+
+set(NOVAUI_GEN_DIR "${CMAKE_BINARY_DIR}/generated")
+set(NOVAUI_GENERATED_WIDGET_HEADERS "")
+set(NOVAUI_GENERATED_WIDGET_SOURCES "")
+
+function(novaui_compile_widget_manifest UI_REL_PATH)
+    get_filename_component(WIDGET_NAME "${UI_REL_PATH}" NAME_WE)
+    get_filename_component(WIDGET_DIR "${UI_REL_PATH}" DIRECTORY)
+    set(UI_ABS "${CMAKE_CURRENT_SOURCE_DIR}/${UI_REL_PATH}")
+    set(NXML_ABS "${CMAKE_CURRENT_SOURCE_DIR}/${WIDGET_DIR}/${WIDGET_NAME}.nxml")
+    set(NSS_ABS "${CMAKE_CURRENT_SOURCE_DIR}/${WIDGET_DIR}/${WIDGET_NAME}.nss")
+    set(OUT_HPP "${NOVAUI_GEN_DIR}/NovaUI3/Widgets/${WIDGET_NAME}.gen.hpp")
+    set(OUT_CPP "${NOVAUI_GEN_DIR}/src/${WIDGET_NAME}.gen.cpp")
+
+    add_custom_command(
+        OUTPUT "${OUT_HPP}" "${OUT_CPP}"
+        COMMAND $<TARGET_FILE:NovaUIC> --ui "${UI_ABS}" --out "${OUT_HPP}" --out-cpp "${OUT_CPP}"
+        DEPENDS NovaUIC "${UI_ABS}" "${NXML_ABS}" "${NSS_ABS}"
+        COMMENT "[NovaUIC] Generating ${WIDGET_NAME}.gen.hpp + .gen.cpp from ${UI_REL_PATH}"
+        VERBATIM
+    )
+    list(APPEND NOVAUI_GENERATED_WIDGET_HEADERS "${OUT_HPP}")
+    list(APPEND NOVAUI_GENERATED_WIDGET_SOURCES "${OUT_CPP}")
+    set(NOVAUI_GENERATED_WIDGET_HEADERS "${NOVAUI_GENERATED_WIDGET_HEADERS}" PARENT_SCOPE)
+    set(NOVAUI_GENERATED_WIDGET_SOURCES "${NOVAUI_GENERATED_WIDGET_SOURCES}" PARENT_SCOPE)
+endfunction()
+
+novaui_compile_widget_manifest("core/widgets/primitives/Button.ui")
+novaui_compile_widget_manifest("core/widgets/primitives/CheckBox.ui")
+novaui_compile_widget_manifest("core/widgets/primitives/RadioButton.ui")
+novaui_compile_widget_manifest("core/widgets/primitives/Badge.ui")
+novaui_compile_widget_manifest("core/widgets/primitives/ProgressBar.ui")
+novaui_compile_widget_manifest("core/widgets/primitives/Spinner.ui")
+
+# Fast standalone codegen target for instant IDE IntelliSense before writing C++
+add_custom_target(NovaUIC_Gen DEPENDS ${NOVAUI_GENERATED_WIDGET_HEADERS} ${NOVAUI_GENERATED_WIDGET_SOURCES})
+
+# ============================================================================
 # Target 1: NovaUI::Core (Platform- & Graphics-API-Agnostic UI Kernel)
 # Strictly ZERO <Windows.h>, ZERO D2D, ZERO D3D12 — Desktop & Game UI Ready
 # ============================================================================
 add_library(NovaUICore STATIC
+    ${NOVAUI_GENERATED_WIDGET_HEADERS}
+    ${NOVAUI_GENERATED_WIDGET_SOURCES}
     core/src/ConfigHierarchy.cpp
     core/src/Application.cpp
     core/src/Template/ExprEngine.cpp
     core/src/Template/TemplateControlFlow.cpp
+    core/src/Widgets/WidgetRegistry.cpp
+    core/src/Widgets/OverlayHost.cpp
+    core/src/Widgets/Primitives/Button.cpp
+    core/src/Widgets/Primitives/CheckBox.cpp
+    core/src/Widgets/Primitives/RadioButton.cpp
+    core/src/Widgets/Primitives/Badge.cpp
+    core/src/Widgets/Primitives/ProgressBar.cpp
+    core/src/Widgets/Primitives/Spinner.cpp
+    core/src/Widgets/Panels/Grid.cpp
+    core/src/Widgets/Panels/WrapPanel.cpp
+    core/src/Widgets/Panels/DockPanel.cpp
+    core/src/Widgets/Panels/Canvas.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -101,6 +162,7 @@ add_library(NovaUI3 ALIAS NovaUICore)
 
 target_include_directories(NovaUICore PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/core/include>
+    $<BUILD_INTERFACE:${NOVAUI_GEN_DIR}>
     $<INSTALL_INTERFACE:include>
 )
 target_link_libraries(NovaUICore PUBLIC
@@ -307,6 +369,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIPhase2Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIPhase2Tests COMMAND NovaUIPhase2Tests)
+
+    add_executable(NovaUIWave1Tests tests/NovaUIWave1Tests.cpp)
+    target_link_libraries(NovaUIWave1Tests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIWave1Tests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIWave1Tests COMMAND NovaUIWave1Tests)
 endif()
 
 # ============================================================================

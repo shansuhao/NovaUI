@@ -1,0 +1,9 @@
+<Component Name="ProgressBar">
+    <Props>
+        <Prop Name="Progress" Default="0.0" />
+        <Prop Name="Indeterminate" Default="false" />
+    </Props>
+    <Box Id="track" Class="progressbar-track">
+        <Box Id="fill" Class="progressbar-fill" />
+    </Box>
+</Component>

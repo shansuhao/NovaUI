@@ -1,0 +1,7 @@
+[Widget]
+name = Button
+tag = Button
+class = ButtonWidget
+tier = L1-Primitive
+view = Button.nxml
+style = Button.nss

@@ -1,0 +1,7 @@
+[Widget]
+name = RadioButton
+tag = RadioButton
+class = RadioButtonWidget
+tier = L1-Primitive
+view = RadioButton.nxml
+style = RadioButton.nss

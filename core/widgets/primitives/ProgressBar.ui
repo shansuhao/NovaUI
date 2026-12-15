@@ -1,0 +1,7 @@
+[Widget]
+name = ProgressBar
+tag = ProgressBar
+class = ProgressBarWidget
+tier = L1-Primitive
+view = ProgressBar.nxml
+style = ProgressBar.nss

@@ -1,0 +1,6 @@
+<Component Name="Spinner">
+    <Props>
+        <Prop Name="Active" Default="true" />
+    </Props>
+    <Box Id="ring" Class="spinner-ring" />
+</Component>

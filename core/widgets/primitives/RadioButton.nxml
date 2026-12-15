@@ -1,0 +1,10 @@
+<Component Name="RadioButton">
+    <Props>
+        <Prop Name="Text" Default="" />
+        <Prop Name="GroupName" Default="default" />
+    </Props>
+    <HStack Id="root" Class="radio-root" Interactive="true" Focusable="true">
+        <Box Id="ring" Class="radio-ring" />
+        <Text Id="label" Class="radio-label" Text="{Prop Text}" />
+    </HStack>
+</Component>

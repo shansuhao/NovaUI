@@ -1,0 +1,10 @@
+<Component Name="Badge">
+    <Props>
+        <Prop Name="Text" Default="" />
+        <Prop Name="Variant" Default="accent" />
+        <Prop Name="Dot" Default="false" />
+    </Props>
+    <Box Id="root" Class="badge-root">
+        <Text Id="label" Text="{Prop Text}" />
+    </Box>
+</Component>

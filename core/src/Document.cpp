@@ -448,8 +448,12 @@ std::shared_ptr<UIElement> UIDocument::BuildNode(const pugi::xml_node& node, con
         return InstantiateComponent(cit->second, node, ctx);
     }
 
-    const ElementType et = TagToElementType(tagName);
-    auto elem = std::make_shared<UIElement>(tagName, et);
+    // Prefer plugin-extensible WidgetRegistry before falling back to generic UIElement
+    auto elem = WidgetRegistry::Instance().Create(tagName);
+    const ElementType et = elem ? elem->type : TagToElementType(tagName);
+    if (!elem) {
+        elem = std::make_shared<UIElement>(tagName, et);
+    }
     elem->AttachRegistry(&m_handleRegistry);
 
     // Copy item data into params if present
@@ -465,6 +469,10 @@ std::shared_ptr<UIElement> UIDocument::BuildNode(const pugi::xml_node& node, con
         const std::string name = attr.name();
         const std::string rawVal = attr.value();
         const std::string evalVal = EvaluateExprString(rawVal, ctx);
+
+        if (elem->ApplyXmlAttribute(name, evalVal, m_styleSheet)) {
+            continue;
+        }
 
         if (name == "Id" || name == "id") {
             elem->id = evalVal;
@@ -634,6 +642,7 @@ void UIDocument::Layout(float widthDip, float heightDip, IRenderBackend* backend
         m_lastW = widthDip;
         m_lastH = heightDip;
         m_root->ComputeLayout(widthDip, heightDip, backend);
+        m_overlays.LayoutAll(widthDip, heightDip, backend);
         m_layoutDirty = false;
     }
 }
@@ -884,6 +893,9 @@ bool UIDocument::OnMouseUp(float x, float y, bool rightButton) {
             }
             DispatchEvent(prevPressed, prevPressed->onChange);
         }
+        if (prevPressed->OnClickActivate()) {
+            prevPressed->RefreshStyle(m_styleSheet, false);
+        }
         DispatchEvent(prevPressed, prevPressed->onClick);
     }
     m_dirty = true;
@@ -1047,6 +1059,15 @@ bool UIDocument::OnKeyDown(std::uint32_t vkCode, bool shiftDown, bool ctrlDown) 
         DispatchEvent(f, f->onChange);
         m_dirty = true;
         return true;
+    }
+
+    if (f->type != ElementType::TextInput && (vkCode == kVkSpace || vkCode == kVkReturn)) {
+        if (f->OnClickActivate()) {
+            f->RefreshStyle(m_styleSheet, false);
+            DispatchEvent(f, f->onClick);
+            m_dirty = true;
+            return true;
+        }
     }
 
     if (f->type == ElementType::Button && (vkCode == kVkSpace || vkCode == kVkReturn)) {

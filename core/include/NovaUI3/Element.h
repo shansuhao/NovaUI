@@ -43,7 +43,7 @@ struct EventBinding {
 class UIElement : public std::enable_shared_from_this<UIElement> {
 public:
     UIElement(std::string tag, ElementType type);
-    ~UIElement();
+    virtual ~UIElement();
 
     UIElement(const UIElement&) = delete;
     UIElement& operator=(const UIElement&) = delete;
@@ -135,7 +135,17 @@ public:
     void CollectLayoutRects(float parentX, float parentY);
 
     [[nodiscard]] Rect LayoutRect() const noexcept { return m_layoutRect; }
+    void SetLayoutRect(const Rect& r) noexcept { m_layoutRect = r; }
+    void ArrangeToRect(const Rect& r, IRenderBackend* backend);
     [[nodiscard]] YGNodeRef YogaNode() const noexcept { return m_ygNode; }
+
+    // Extensible Widget Hooks (Zero bloat in UIElement base class)
+    virtual bool ApplyXmlAttribute(std::string_view /*name*/, std::string_view /*evalVal*/, const StyleSheet& /*sheet*/) { return false; }
+    virtual bool OnCustomArrange(const Rect& /*bounds*/, IRenderBackend* /*backend*/) { return false; }
+    virtual void PaintCustomContent(RenderCommandList& /*out*/, const StyleSheet& /*sheet*/) const {}
+    virtual bool OnClickActivate() { return false; }
+    virtual bool OnTickCustom(float /*dt*/) { return false; }
+    [[nodiscard]] virtual bool HasCustomAnimation() const noexcept { return false; }
 
     // Animation tick
     bool TickAnimations(float dt);

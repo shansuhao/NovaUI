@@ -1,0 +1,7 @@
+[Widget]
+name = Spinner
+tag = Spinner
+class = SpinnerWidget
+tier = L1-Primitive
+view = Spinner.nxml
+style = Spinner.nss

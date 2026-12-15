@@ -1,0 +1,9 @@
+<Component Name="Button">
+    <Props>
+        <Prop Name="Text" Default="" />
+        <Prop Name="Variant" Default="secondary" />
+    </Props>
+    <HStack Id="root" Class="button-root" Interactive="true" Focusable="true">
+        <Text Id="label" Class="button-label" Text="{Prop Text}" />
+    </HStack>
+</Component>

@@ -1,0 +1,7 @@
+[Widget]
+name = Badge
+tag = Badge
+class = BadgeWidget
+tier = L1-Primitive
+view = Badge.nxml
+style = Badge.nss

@@ -326,8 +326,27 @@ void UIElement::CollectLayoutRects(float parentX, float parentY) {
         return;
     }
 
+    if (OnCustomArrange(m_layoutRect, m_measureBackend)) {
+        return;
+    }
+
     for (auto& c : m_children) {
         c->CollectLayoutRects(m_layoutRect.x, m_layoutRect.y);
+    }
+}
+
+void UIElement::ArrangeToRect(const Rect& r, IRenderBackend* backend) {
+    m_measureBackend = backend;
+    m_layoutRect = r;
+    if (OnCustomArrange(m_layoutRect, backend)) {
+        return;
+    }
+    if (!m_children.empty()) {
+        SyncYogaStyle(backend);
+        YGNodeCalculateLayout(m_ygNode, std::max(0.0f, r.w), std::max(0.0f, r.h), YGDirectionLTR);
+        for (auto& c : m_children) {
+            c->CollectLayoutRects(r.x, r.y);
+        }
     }
 }
 
@@ -336,6 +355,7 @@ bool UIElement::TickAnimations(float dt) {
     if (changed) {
         animator.ApplyTo(resolvedStyle);
     }
+    changed |= OnTickCustom(dt);
 
     // Smooth scroll interpolation & overlay scrollbar fade
     if (type == ElementType::ScrollView || type == ElementType::VirtualizingList) {
@@ -478,7 +498,8 @@ void UIElement::Paint(RenderCommandList& out, const StyleSheet& sheet) const {
         out.Push(CmdPushClip{m_layoutRect, s.borderRadius});
     }
 
-    // 5. Leaf content (Icon / Text / TextInput / ToggleSwitch / Slider)
+    // 5. Leaf content (Icon / Text / TextInput / ToggleSwitch / Slider / Custom Widget)
+    PaintCustomContent(out, sheet);
     if (type == ElementType::Icon) {
         if (!iconName.empty() || !nativeIconPath.empty()) {
             CmdIcon ic;

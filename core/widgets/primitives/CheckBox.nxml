@@ -1,0 +1,11 @@
+<Component Name="CheckBox">
+    <Props>
+        <Prop Name="Text" Default="" />
+        <Prop Name="State" Default="unchecked" />
+        <Prop Name="IsThreeState" Default="false" />
+    </Props>
+    <HStack Id="root" Class="checkbox-root" Interactive="true" Focusable="true">
+        <Box Id="indicator" Class="checkbox-box" />
+        <Text Id="label" Class="checkbox-label" Text="{Prop Text}" />
+    </HStack>
+</Component>

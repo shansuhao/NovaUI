@@ -257,6 +257,10 @@ add_library(NovaUICore STATIC
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
     core/src/AnimationEngine.cpp
+    core/src/Animation/AnimEasing.cpp
+    core/src/Animation/Timeline.cpp
+    core/src/Animation/AnimationStateMachine.cpp
+    core/src/Animation/AnimationDirector.cpp
     core/src/FrameArena.cpp
     core/src/InputPipeline.cpp
     core/src/HitTestGrid.cpp
@@ -514,6 +518,13 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIWave5Tests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIWave5Tests COMMAND NovaUIWave5Tests)
+
+    add_executable(NovaUIAnimationTests tests/NovaUIAnimationTests.cpp)
+    target_link_libraries(NovaUIAnimationTests PRIVATE NovaUI::Core)
+    if(MSVC)
+        target_compile_options(NovaUIAnimationTests PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME NovaUIAnimationTests COMMAND NovaUIAnimationTests)
 endif()
 
 # ============================================================================

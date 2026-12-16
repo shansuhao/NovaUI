@@ -42,7 +42,7 @@ void ProgressBarWidget::PaintCustomContent(RenderCommandList& out, const StyleSh
     const Color fillCol = (s.color.a > 0)
         ? s.color
         : sheet.ParseColorValue("var(--accent)").value_or(Color(10, 132, 255, 255));
-    const float rad = (s.borderRadius > 0.0f) ? s.borderRadius : (r.h * 0.5f);
+    const float rad = (s.borderRadius > 0.0f) ? s.borderRadius : std::min(4.0f, r.h * 0.5f);
 
     if (m_indeterminate) {
         const float segW = std::max(16.0f, r.w * 0.30f);

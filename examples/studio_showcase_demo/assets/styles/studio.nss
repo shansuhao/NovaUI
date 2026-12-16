@@ -63,7 +63,7 @@
 
 .version-pill {
     padding: 3px 8px;
-    border-radius: 99px;
+    border-radius: 6px;
     background: var(--accent);
 }
 

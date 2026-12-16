@@ -14,7 +14,7 @@ void AvatarWidget::SetSize(float px) noexcept {
     m_size = std::clamp(px, 16.0f, 128.0f);
     inlineStyle.width = m_size;
     inlineStyle.height = m_size;
-    inlineStyle.borderRadius = m_size * 0.5f;
+    inlineStyle.borderRadius = std::clamp(m_size * 0.25f, 6.0f, 12.0f);
     MarkDirty(DirtyFlags::Layout | DirtyFlags::Paint);
 }
 
@@ -46,7 +46,10 @@ void AvatarWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& 
     const Rect r = LayoutRect();
     const Color bg = sheet.ParseColorValue("var(--accent)").value_or(Color(10, 132, 255, 255));
     const Color fg = sheet.ParseColorValue("var(--text-on-accent)").value_or(Color(255, 255, 255, 255));
-    out.Push(CmdRoundedRect{r, std::min(r.w, r.h) * 0.5f, bg, {}, 0.0f, {}, {}, {}});
+    const float rad = (resolvedStyle.borderRadius > 0.0f)
+        ? resolvedStyle.borderRadius
+        : std::clamp(std::min(r.w, r.h) * 0.25f, 6.0f, 12.0f);
+    out.Push(CmdRoundedRect{r, rad, bg, {}, 0.0f, {}, {}, {}});
 
     CmdText ct{};
     ct.rect = r;

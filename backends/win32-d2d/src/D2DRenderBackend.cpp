@@ -27,6 +27,18 @@ D2D1_RECT_F ToD2DRect(Rect r) noexcept {
     return D2D1::RectF(r.x, r.y, r.x + r.w, r.y + r.h);
 }
 
+// Clamps radius uniformly against min(w, h) * 0.5f so Direct2D NEVER stretches
+// a rounded rectangle into a distorted ellipse when radius > height / 2.
+float ClampUniformRadius(Rect r, float radius) noexcept {
+    const float maxR = std::max(0.0f, std::min(r.w, r.h) * 0.5f);
+    return std::clamp(radius, 0.0f, maxR);
+}
+
+D2D1_ROUNDED_RECT ToSafeRoundedRect(Rect r, float radius) noexcept {
+    const float cr = ClampUniformRadius(r, radius);
+    return D2D1::RoundedRect(ToD2DRect(r), cr, cr);
+}
+
 std::string ColorToHex(Color c) {
     char buf[16]{};
     std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", c.r, c.g, c.b);
@@ -439,13 +451,14 @@ struct D2DCommandVisitor {
                         D2D1::Point2F(c.rect.x, c.rect.y),
                         D2D1::Point2F(c.rect.x, c.rect.y + c.rect.h)),
                     coll.Get(), &sheen))) {
-                dc->FillRoundedRectangle(D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), sheen.Get());
+                dc->FillRoundedRectangle(ToSafeRoundedRect(c.rect, c.radius), sheen.Get());
             }
         }
     }
 
     void operator()(const CmdRoundedRect& c) const {
-        const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius);
+        const float safeR = ClampUniformRadius(c.rect, c.radius);
+        const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(ToD2DRect(c.rect), safeR, safeR);
 
         if (c.gradient.enabled) {
             D2D1_GRADIENT_STOP stops[2]{
@@ -473,7 +486,7 @@ struct D2DCommandVisitor {
             const D2D1_RECT_F inset = D2D1::RectF(
                 c.rect.x + 0.75f, c.rect.y + 0.75f,
                 c.rect.x + c.rect.w - 0.75f, c.rect.y + c.rect.h - 0.75f);
-            const float innerR = std::max(0.0f, c.radius - 0.75f);
+            const float innerR = std::max(0.0f, safeR - 0.75f);
             D2D1_GRADIENT_STOP stops[3]{
                 {0.0f,  ToD2DColor(c.specularRimTop, currentOpacity)},
                 {0.35f, ToD2DColor(Color::Lerp(c.specularRimTop, c.specularRimBottom, 0.75f), currentOpacity)},
@@ -498,8 +511,9 @@ struct D2DCommandVisitor {
                 const D2D1_RECT_F brRect = D2D1::RectF(
                     c.rect.x + half, c.rect.y + half,
                     c.rect.x + c.rect.w - half, c.rect.y + c.rect.h - half);
+                const float brR = std::max(0.0f, safeR - half);
                 dc->DrawRoundedRectangle(
-                    D2D1::RoundedRect(brRect, std::max(0.0f, c.radius - half), std::max(0.0f, c.radius - half)),
+                    D2D1::RoundedRect(brRect, brR, brR),
                     br, c.borderWidth);
             }
         }
@@ -544,7 +558,7 @@ struct D2DCommandVisitor {
     void operator()(const CmdPushClip& c) {
         ComPtr<ID2D1RoundedRectangleGeometry> geom;
         if (SUCCEEDED(backend.m_d2dFactory->CreateRoundedRectangleGeometry(
-                D2D1::RoundedRect(ToD2DRect(c.rect), c.radius, c.radius), &geom))) {
+                ToSafeRoundedRect(c.rect, c.radius), &geom))) {
             dc->PushLayer(
                 D2D1::LayerParameters1(
                     ToD2DRect(c.rect),
@@ -838,8 +852,7 @@ bool D2DRenderBackend::SubmitSnapshot(const RenderSnapshot& snapshot, const View
 
     snapshot.ForEach([&](const SnapshotCmd& c) {
         if (c.kind == SnapshotCmdKind::RoundedRect) {
-            const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(
-                D2D1::RectF(c.rect.x, c.rect.y, c.rect.x + c.rect.w, c.rect.y + c.rect.h), c.radius, c.radius);
+            const D2D1_ROUNDED_RECT rr = ToSafeRoundedRect(c.rect, c.radius);
             if (c.fill.a > 0) {
                 if (auto* br = AcquireSolidBrush(m_d2dContext.Get(), toD2D(c.fill))) {
                     m_d2dContext->FillRoundedRectangle(rr, br);

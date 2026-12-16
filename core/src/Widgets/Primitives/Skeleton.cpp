@@ -27,7 +27,9 @@ bool SkeletonWidget::OnTickCustom(float dt) {
 
 void SkeletonWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
     const Rect r = LayoutRect();
-    const float rad = m_circle ? (std::min(r.w, r.h) * 0.5f) : std::max(4.0f, resolvedStyle.borderRadius);
+    const float rad = m_circle
+        ? std::clamp(std::min(r.w, r.h) * 0.28f, 6.0f, 14.0f)
+        : std::max(4.0f, resolvedStyle.borderRadius);
     const Color base = sheet.ParseColorValue("var(--surface-placeholder)").value_or(Color(128, 128, 128, 32));
     const float pulse = 0.7f + 0.3f * std::sin(m_phase * 6.2831853f);
     out.Push(CmdRoundedRect{r, rad, base.WithAlphaMul(pulse), {}, 0.0f, {}, {}, {}});

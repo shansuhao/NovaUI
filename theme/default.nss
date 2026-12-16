@@ -105,7 +105,7 @@ Button.danger { background: var(--danger); color: var(--text-on-accent); border-
 Badge {
     height: 20px;
     padding: 0px 8px;
-    border-radius: 10px;
+    border-radius: 6px;
     background: var(--accent);
     color: var(--text-on-accent);
     font-size: 11px;

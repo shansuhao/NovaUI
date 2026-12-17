@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include "NovaUI3/StringUtils.h"
 #include "NovaUI3/Widgets/ColorPicker.gen.hpp"
 #include "NovaUI3/Widgets/WidgetRegistry.h"
 
@@ -76,6 +77,27 @@ bool ColorPickerWidget::ApplyXmlAttribute(
     if (name == Props::kHex) { SetFromHex(evalVal, false); return true; }
     if (name == Props::kAlpha) { m_a = std::clamp(VariantToFloat(Variant{std::string(evalVal)}, 1.0f), 0.0f, 1.0f); return true; }
     return false;
+}
+
+void ColorPickerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
+    const Rect r = LayoutRect();
+    const float sw = std::min(18.0f, std::max(10.0f, r.h - 10.0f));
+    const Color borderCol = sheet.ParseColorValue("var(--border-subtle)").value_or(Color(255, 255, 255, 40));
+    out.Push(CmdRoundedRect{Rect{r.x + 6.0f, r.y + (r.h - sw) * 0.5f, sw, sw}, 4.0f, ToColor(), {}, 1.0f, borderCol, {}, {}});
+    CmdText ct{};
+    ct.rect = Rect{r.x + sw + 12.0f, r.y, std::max(1.0f, r.w - sw - 18.0f), r.h};
+    ct.text = Utf8ToWide(ToHex());
+    ct.fontFamily = resolvedStyle.fontFamily;
+    ct.fontSize = resolvedStyle.fontSize;
+    ct.color = resolvedStyle.color;
+    ct.singleLine = true;
+    out.Push(std::move(ct));
+}
+
+void ColorPickerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
+    const Rect r = LayoutRect();
+    const Color border = sheet.ParseColorValue("var(--border-subtle)").value_or(Color(255, 255, 255, 40));
+    out.Push(CmdRoundedRect{Rect{r.x + 2.0f, r.y + 2.0f, std::max(1.0f, r.w - 4.0f), std::max(1.0f, r.h - 4.0f)}, 6.0f, ToColor(), {}, 1.0f, border, {}, {}});
 }
 
 } // namespace novaui3

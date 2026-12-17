@@ -39,9 +39,9 @@ int main(int argc, char** argv) {
         doc.FocusElement(ed);
     }
 
-    novaui3::win32::Win32WindowOptions opts;
-    opts.title = L"Scenario 02 — Code Editor";
-    opts.widthDip = 1040;
-    opts.heightDip = 680;
-    return novaui3::scenarios::RunScenarioApp(argc, argv, opts, doc);
+    novaui3::WindowDesc desc;
+    desc.title = "Scenario 02 — Code Editor";
+    desc.widthDip = 1040;
+    desc.heightDip = 680;
+    return novaui3::scenarios::RunScenarioApp(argc, argv, desc, doc);
 }

@@ -24,6 +24,8 @@ public:
     Delegate<Color>& OnColorChanged() noexcept { return m_onColorChanged; }
 
     bool ApplyXmlAttribute(std::string_view name, std::string_view evalVal, const StyleSheet& sheet) override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
 
 private:
     float m_h{210.0f};

@@ -49,9 +49,9 @@ int main(int argc, char** argv) {
         rt->AddSpan({L"C++20 + Yoga + Direct2D 1.3", novaui3::Color(10, 132, 255, 255), novaui3::FontWeight::Bold, true});
     }
 
-    novaui3::win32::Win32WindowOptions opts;
-    opts.title = L"Scenario 01 — Markdown Reader";
-    opts.widthDip = 960;
-    opts.heightDip = 620;
-    return novaui3::scenarios::RunScenarioApp(argc, argv, opts, doc);
+    novaui3::WindowDesc desc;
+    desc.title = "Scenario 01 — Markdown Reader";
+    desc.widthDip = 960;
+    desc.heightDip = 620;
+    return novaui3::scenarios::RunScenarioApp(argc, argv, desc, doc);
 }

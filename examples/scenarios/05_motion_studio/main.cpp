@@ -54,11 +54,11 @@ int main(int argc, char** argv) {
     tl->Play();
     director.AddTimeline(tl);
 
-    novaui3::win32::Win32WindowOptions opts;
-    opts.title = L"Scenario 05 — Motion Studio";
-    opts.widthDip = 960;
-    opts.heightDip = 540;
-    return novaui3::scenarios::RunScenarioApp(argc, argv, opts, doc, nullptr, [&](float dt, novaui3::IRenderBackend&) {
+    novaui3::WindowDesc desc;
+    desc.title = "Scenario 05 — Motion Studio";
+    desc.widthDip = 960;
+    desc.heightDip = 540;
+    return novaui3::scenarios::RunScenarioApp(argc, argv, desc, doc, nullptr, [&](float dt, novaui3::IPlatformWindow&) {
         return director.Tick(dt);
     });
 }

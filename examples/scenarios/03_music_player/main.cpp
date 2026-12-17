@@ -47,12 +47,12 @@ int main(int argc, char** argv) {
     }
 
     float phase = 0.0f;
-    novaui3::win32::Win32WindowOptions opts;
-    opts.title = L"Scenario 03 — Music Player";
-    opts.frameless = true;
-    opts.widthDip = 980;
-    opts.heightDip = 600;
-    return novaui3::scenarios::RunScenarioApp(argc, argv, opts, doc, nullptr, [&](float dt, novaui3::IRenderBackend&) {
+    novaui3::WindowDesc desc;
+    desc.title = "Scenario 03 — Music Player";
+    desc.frameless = true;
+    desc.widthDip = 980;
+    desc.heightDip = 600;
+    return novaui3::scenarios::RunScenarioApp(argc, argv, desc, doc, nullptr, [&](float dt, novaui3::IPlatformWindow&) {
         phase += dt * 4.0f;
         if (auto pb = std::dynamic_pointer_cast<novaui3::ProgressBarWidget>(doc.Root()->FindById("spectrum"))) {
             pb->SetProgress(0.5f + 0.35f * std::sin(phase));

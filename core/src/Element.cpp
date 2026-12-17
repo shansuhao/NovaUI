@@ -202,7 +202,11 @@ void UIElement::SyncYogaStyle(IRenderBackend* backend) {
     m_measureBackend = backend;
     ApplyYogaDimensions();
 
-    if ((type == ElementType::Text || type == ElementType::TextInput) && m_children.empty()) {
+    const bool needsTextMeasure =
+        m_children.empty() &&
+        (type == ElementType::Text || type == ElementType::TextInput ||
+         ((type == ElementType::Button || type == ElementType::Box) && !text.empty()));
+    if (needsTextMeasure) {
         if (!YGNodeHasMeasureFunc(m_ygNode)) {
             YGNodeSetMeasureFunc(m_ygNode, &UIElement::MeasureTextNodeCallback);
             m_textMeasureStamp.valid = false;
@@ -512,9 +516,10 @@ void UIElement::Paint(RenderCommandList& out, const StyleSheet& sheet) const {
             out.Push(std::move(ic));
         }
     } else if (type == ElementType::ToggleSwitch) {
-        const float trackH = std::max(18.0f, m_layoutRect.h);
-        const float trackW = std::max(trackH * 1.75f, m_layoutRect.w);
-        const Rect trackRect{m_layoutRect.x, m_layoutRect.y, trackW, trackH};
+        const float trackH = std::clamp(m_layoutRect.h, 18.0f, 24.0f);
+        const float trackW = std::clamp(m_layoutRect.w, 36.0f, 44.0f);
+        const float trackY = m_layoutRect.y + (m_layoutRect.h - trackH) * 0.5f;
+        const Rect trackRect{m_layoutRect.x, trackY, trackW, trackH};
         const Color offColor = (sheet.Theme() == "light")
             ? Color(180, 184, 194, 255) : Color(72, 75, 84, 255);
         const Color onColor = (sheet.Theme() == "light")

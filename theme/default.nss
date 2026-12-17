@@ -104,7 +104,9 @@ Button.danger { background: var(--danger); color: var(--text-on-accent); border-
 /* L1 Primitives: Badge */
 Badge {
     height: 20px;
+    min-width: 48px;
     padding: 0px 8px;
+    flex-shrink: 0;
     border-radius: 6px;
     background: var(--accent);
     color: var(--text-on-accent);

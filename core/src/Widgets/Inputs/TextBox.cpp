@@ -129,6 +129,10 @@ void TextBoxWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet&
     const auto& s = resolvedStyle;
     const float padL = std::max(8.0f, s.padding.left);
     const float padR = std::max(8.0f, s.padding.right);
+    const float padT = m_multiline ? std::max(8.0f, s.padding.top) : 0.0f;
+    const float lineH = std::min(std::max(16.0f, r.h - padT * 2.0f), s.fontSize * 1.45f);
+    const float lineY = m_multiline ? (r.y + padT) : (r.y + (r.h - lineH) * 0.5f);
+
     const std::wstring display = m_password ? std::wstring(text.size(), L'\u2022') : text;
     const Color accent = sheet.ParseColorValue("var(--accent)").value_or(Color(10, 132, 255, 255));
     const float adv = std::max(1.0f, s.fontSize * 0.56f);
@@ -138,11 +142,11 @@ void TextBoxWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet&
         const std::size_t b = std::min(display.size(), std::max(caretPos, selectionAnchor));
         const float x0 = r.x + padL + static_cast<float>(a) * adv;
         const float wSel = std::max(2.0f, static_cast<float>(b - a) * adv);
-        out.Push(CmdRoundedRect{Rect{x0, r.y + 4.0f, wSel, std::max(4.0f, r.h - 8.0f)}, 3.0f, accent.WithAlphaMul(0.32f), {}, 0.0f, {}, {}, {}});
+        out.Push(CmdRoundedRect{Rect{x0, lineY, wSel, lineH}, 3.0f, accent.WithAlphaMul(0.32f), {}, 0.0f, {}, {}, {}});
     }
 
     CmdText ct{};
-    ct.rect = Rect{r.x + padL, r.y, std::max(1.0f, r.w - padL - padR), r.h};
+    ct.rect = Rect{r.x + padL, lineY, std::max(1.0f, r.w - padL - padR), m_multiline ? std::max(lineH, r.h - padT * 2.0f) : lineH};
     ct.text = display.empty() ? placeholder : (display + m_imeComposition);
     ct.fontFamily = s.fontFamily;
     ct.fontSize = s.fontSize;
@@ -156,7 +160,7 @@ void TextBoxWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet&
 
     if (focused) {
         const float cx = r.x + padL + static_cast<float>(caretPos) * adv;
-        out.Push(CmdLine{Vec2{cx, r.y + 5.0f}, Vec2{cx, r.y + r.h - 5.0f}, 1.5f, accent});
+        out.Push(CmdLine{Vec2{cx, lineY + 1.0f}, Vec2{cx, lineY + lineH - 1.0f}, 1.5f, accent});
     }
 }
 

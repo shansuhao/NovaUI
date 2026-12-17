@@ -23,6 +23,8 @@ public:
     Delegate<int, const std::string&>& OnSegmentClicked() noexcept { return m_onSegmentClicked; }
 
     bool ApplyXmlAttribute(std::string_view name, std::string_view evalVal, const StyleSheet& sheet) override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
 
 private:
     std::vector<std::string> m_segments;

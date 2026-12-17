@@ -79,6 +79,34 @@ bool DatePickerWidget::ApplyXmlAttribute(
     return false;
 }
 
+void DatePickerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& /*sheet*/) const {
+    const Rect r = LayoutRect();
+    CmdText ct{};
+    ct.rect = Rect{r.x + 8.0f, r.y, std::max(1.0f, r.w - 16.0f), r.h};
+    ct.text = Utf8ToWide(IsoDate());
+    ct.fontFamily = resolvedStyle.fontFamily;
+    ct.fontSize = resolvedStyle.fontSize;
+    ct.color = resolvedStyle.color;
+    ct.singleLine = true;
+    out.Push(std::move(ct));
+}
+
+void DatePickerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
+    const Rect r = LayoutRect();
+    const Color bg = sheet.ParseColorValue("var(--surface-2)").value_or(Color(34, 37, 46, 255));
+    const Color border = sheet.ParseColorValue("var(--border-subtle)").value_or(Color(255, 255, 255, 32));
+    out.Push(CmdRoundedRect{r, 6.0f, bg, {}, 1.0f, border, {}, {}});
+    CmdText ct{};
+    ct.rect = Rect{r.x + 8.0f, r.y, std::max(1.0f, r.w - 16.0f), r.h};
+    ct.text = Utf8ToWide(IsoDate());
+    ct.fontFamily = resolvedStyle.fontFamily;
+    ct.fontSize = resolvedStyle.fontSize;
+    ct.color = resolvedStyle.color;
+    ct.align = TextAlign::Center;
+    ct.singleLine = true;
+    out.Push(std::move(ct));
+}
+
 } // namespace novaui3
 
 NOVAUI_REGISTER_WIDGET(DatePicker, ::novaui3::DatePickerWidget, "DatePicker")

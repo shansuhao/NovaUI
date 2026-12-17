@@ -46,16 +46,16 @@ int main(int argc, char** argv) {
         }
     };
 
-    novaui3::win32::Win32WindowOptions opts;
-    opts.title = L"Scenario 04 — 60fps Video Player";
-    opts.widthDip = 960;
-    opts.heightDip = 600;
+    novaui3::WindowDesc desc;
+    desc.title = "Scenario 04 — 60fps Video Player";
+    desc.widthDip = 960;
+    desc.heightDip = 600;
     return novaui3::scenarios::RunScenarioApp(
-        argc, argv, opts, doc,
-        [&](novaui3::IRenderBackend& backend) { renderProceduralFrame(0.5f, backend); },
-        [&](float dt, novaui3::IRenderBackend& backend) {
+        argc, argv, desc, doc,
+        [&](novaui3::IPlatformWindow& win) { renderProceduralFrame(0.5f, win.Backend()); },
+        [&](float dt, novaui3::IPlatformWindow& win) {
             timeSec += dt;
-            renderProceduralFrame(timeSec, backend);
+            renderProceduralFrame(timeSec, win.Backend());
             return true;
         });
 }

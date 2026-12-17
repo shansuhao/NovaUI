@@ -581,4 +581,33 @@ if(NOVAUI_BUILD_EXAMPLES AND NOVAUI_BUILD_WIN32_D2D AND WIN32)
             "$<TARGET_FILE_DIR:studio_showcase_demo>/studio_assets"
         COMMENT "Copying studio_showcase_demo declarative assets (.nxml / .nss)"
     )
+
+    # 10 Commercial Real-World Scenario Verification Apps (Milestone 2)
+    set(NOVAUI_SCENARIO_APPS
+        01_markdown_reader
+        02_code_editor
+        03_music_player
+        04_video_player
+        05_motion_studio
+        06_file_manager
+        07_settings_center
+        08_kanban_board
+        09_bi_dashboard
+        10_desktop_shell
+    )
+    foreach(SCENARIO_NAME IN LISTS NOVAUI_SCENARIO_APPS)
+        set(TGT "scenario_${SCENARIO_NAME}")
+        add_executable(${TGT} "examples/scenarios/${SCENARIO_NAME}/main.cpp")
+        target_include_directories(${TGT} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/examples/scenarios")
+        target_link_libraries(${TGT} PRIVATE NovaUI::Runtime)
+        if(MSVC)
+            target_compile_options(${TGT} PRIVATE /utf-8 /W4)
+        endif()
+        if(NOVAUI_BUILD_TESTS)
+            add_test(
+                NAME "Scenario_${SCENARIO_NAME}"
+                COMMAND ${TGT} --capture "${CMAKE_BINARY_DIR}/scenario_captures/${SCENARIO_NAME}.png"
+            )
+        endif()
+    endforeach()
 endif()

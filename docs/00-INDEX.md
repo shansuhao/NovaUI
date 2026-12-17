@@ -2,7 +2,7 @@
 
 > **项目标识 (`slug`)**：`novaui`  
 > **代码仓库**：`E:\MyProject\NovaUI` / https://github.com/shansuhao/NovaUI （`Public` · MIT License）  
-> **当前版本**：**`v1.0.0`（正式版已落地，6 大 CMake Target · `/W4 /utf-8` 0 警告 · 6 组 38/38 CTest PASS）**  
+> **当前版本**：**`v3.1.0`（56 组件库 · 统一动画引擎 · 10 场景实机验证 · 7 模块瘦身 CMake · 插件隔离 SPI · 16 种商用渲染模型）**  
 > **Gate 1 / Gate 2 三方独立复审状态**：**全部 `PASS`**（`arch-critic` **8.7/10** · `pm-critic` **9.0/10** · `ux-autopilot-auditor` **9.4/10** · 0 阻塞项）
 
 ---
@@ -22,3 +22,6 @@
 | **08** | [08-LEDGER-AND-FEATURE-MATRIX.md](./08-LEDGER-AND-FEATURE-MATRIX.md)<br>[NovaUI_Master_Ledger_v1.0.0.xlsx](./NovaUI_Master_Ledger_v1.0.0.xlsx) | PMO × 架构师 | **需求台账、研发任务台账与框架完整功能清单**：4-Sheet 可编辑 Excel 总台账（动态公式仪表板 + 17 项需求 + 15 项任务 + 30 项框架功能清单）与 1:1 同步 Markdown 总表 |
 | **手册** | [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) | 架构师 × 研发 | **NovaUI `v1.0.0` 官方开发手册（7 大章节）**：用途与 5 分钟快速上手、内容大纲、6 大 Target 核心原理、API/SDK 实战（含 `Diagnostics` 四档配置与 `NovaUI::IO`）、6 大扩展路径、协同者规范与 MIT 开源声明 |
 | **原型** | [novaui_dualmode_prototype.html](./prototype/novaui_dualmode_prototype.html) | 交互原型设计师 | **1:1 可交互双模原型 (v2.0)**：经 4 张实机浏览器截图（[桌面深色](./images/proto_desktop_dark_menu.png) / [桌面浅色](./images/proto_desktop_light.png) / [游戏深色](./images/proto_game_dark_tooltip.png) / [游戏浅色](./images/proto_game_light_empty.png)）像素级核验通过 |
+| **规范 1** | [FRAMEWORK_ARCHITECTURE_STANDARD.md](./FRAMEWORK_ARCHITECTURE_STANDARD.md) | 架构师 × 研发 | **NovaUI v3.1 框架架构与研发宪法**：R1–R5 五大铁律、基础库全封装矩阵、Spring Boot 风格零侵入扩展（虚函数 `On_${EventName}` + 函数指针/Lambda 双轨绑定）、7 模块 CMake 瘦身与职责划分 |
+| **规范 2** | [PLUGIN_AND_DEPENDENCY_STANDARD.md](./PLUGIN_AND_DEPENDENCY_STANDARD.md) | 架构师 × 研发 | **三方库隔离与插件化开发规范**：依赖防火墙（`PRIVATE` 链接隔离）、`INovaPlugin` SPI 骨架、自定义插件目录结构与准入评审清单 |
+| **规范 3** | [RENDERING_MODELS_SPECIFICATION.md](./RENDERING_MODELS_SPECIFICATION.md) | 架构师 × 图形引擎 | **16 种跨平台商用渲染模型规范**：全面覆盖桌面（Win32/macOS/Linux）、嵌入式（LVGL/RTOS/HMI）、游戏（HUD/Deferred/ImGui）、移动端（Android/iOS/Impeller）与跨平台 16 种渲染模型设计、选型矩阵与 `RenderModelRegistry` API |

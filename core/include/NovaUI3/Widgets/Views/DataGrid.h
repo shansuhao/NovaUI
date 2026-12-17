@@ -36,6 +36,7 @@ public:
     Delegate<const std::string&, bool>& OnSortChanged() noexcept { return m_onSortChanged; }
 
     bool ApplyXmlAttribute(std::string_view name, std::string_view evalVal, const StyleSheet& sheet) override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
 
 private:
     std::vector<DataGridColumn> m_columns;

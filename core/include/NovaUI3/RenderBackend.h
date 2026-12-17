@@ -1,6 +1,9 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -87,6 +90,14 @@ struct CmdBackdropHint {
     Color tintColor{24, 24, 28, 214};
 };
 
+// External RGBA/BGRA bitmap or 60fps streaming video frame texture command
+struct CmdBitmap {
+    Rect rect{};
+    std::uint64_t textureId{0};
+    float radius{0.0f};
+    float opacity{1.0f};
+};
+
 using RenderCommand = std::variant<
     CmdShadow,
     CmdRoundedRect,
@@ -97,7 +108,8 @@ using RenderCommand = std::variant<
     CmdPopClip,
     CmdPushTransform,
     CmdPopTransform,
-    CmdBackdropHint>;
+    CmdBackdropHint,
+    CmdBitmap>;
 
 class RenderCommandList {
 public:
@@ -116,6 +128,13 @@ private:
     std::vector<RenderCommand> m_commands;
 };
 
+struct TextHitInfo {
+    std::size_t index{0};
+    float caretX{0.0f};
+    float caretY{0.0f};
+    bool trailing{false};
+};
+
 // ============================================================================
 // IRenderBackend: Pluggable Renderer Interface (Desktop D2D/DComp & Game D3D12)
 // ============================================================================
@@ -130,6 +149,47 @@ public:
         float fontSize,
         FontWeight weight,
         float maxWidth = 10000.0f) = 0;
+
+    // Pixel-accurate text hit-testing & caret position (DirectWrite on Win32, deterministic fallback elsewhere)
+    [[nodiscard]] virtual TextHitInfo HitTestTextPoint(
+        const std::wstring& text,
+        const std::wstring& /*fontFamily*/,
+        float fontSize,
+        FontWeight /*weight*/,
+        float /*maxWidth*/,
+        float localX,
+        float /*localY*/) {
+        const float adv = std::max(1.0f, fontSize * 0.56f);
+        const std::size_t idx = static_cast<std::size_t>(std::clamp(
+            static_cast<int>(std::round(localX / adv)), 0, static_cast<int>(text.size())));
+        return TextHitInfo{idx, static_cast<float>(idx) * adv, 0.0f, false};
+    }
+
+    [[nodiscard]] virtual Vec2 GetTextCaretPosition(
+        const std::wstring& text,
+        const std::wstring& /*fontFamily*/,
+        float fontSize,
+        FontWeight /*weight*/,
+        float /*maxWidth*/,
+        std::size_t charIndex) {
+        const float adv = std::max(1.0f, fontSize * 0.56f);
+        const std::size_t clamped = std::min(charIndex, text.size());
+        return Vec2{static_cast<float>(clamped) * adv, 0.0f};
+    }
+
+    // Streaming RGBA texture upload (in-place CopyFromMemory on GPU when size matches — 60fps video ready)
+    virtual bool UploadTextureRgba(
+        std::uint64_t& /*textureId*/,
+        std::uint32_t /*width*/,
+        std::uint32_t /*height*/,
+        const std::uint8_t* /*rgbaPixels*/) {
+        return false;
+    }
+
+    virtual void ReleaseTextureId(std::uint64_t /*textureId*/) {}
+
+    // Optional dirty-rect hint for partial repaint clipping
+    virtual void SetDirtyRect(std::optional<Rect> /*dirtyRect*/) {}
 
     // Submit the command list for a frame
     virtual bool RenderFrame(

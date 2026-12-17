@@ -1,0 +1,5 @@
+<CustomUI Name="VideoSurface">
+    <Prop Name="AspectMode" Type="string" Default="Contain" />
+    <Prop Name="CornerRadius" Type="float" Default="8" />
+    <VideoSurface Id="root" Class="nv-video-surface" />
+</CustomUI>

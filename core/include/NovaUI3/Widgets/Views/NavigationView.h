@@ -24,6 +24,7 @@ public:
     Delegate<const std::string&>& OnSelectionChanged() noexcept { return m_onSelectionChanged; }
 
     bool ApplyXmlAttribute(std::string_view name, std::string_view evalVal, const StyleSheet& sheet) override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
 
 private:
     std::vector<std::string> m_items;

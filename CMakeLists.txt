@@ -147,6 +147,7 @@ set(NOVAUI_WIDGET_MANIFESTS
     core/widgets/system/GlobalHotkey.ui
     core/widgets/system/AppBar.ui
     core/widgets/system/FileDropTarget.ui
+    core/widgets/views/VideoSurface.ui
 )
 
 set(NOVAUI_GENERATED_WIDGET_HEADERS "")
@@ -253,6 +254,7 @@ add_library(NovaUICore STATIC
     core/src/Widgets/System/GlobalHotkey.cpp
     core/src/Widgets/System/AppBar.cpp
     core/src/Widgets/System/FileDropTarget.cpp
+    core/src/Widgets/Views/VideoSurface.cpp
     core/src/Diagnostics.cpp
     core/src/StyleSheet.cpp
     core/src/Animator.cpp
@@ -335,6 +337,8 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
         backends/win32-d2d/src/D2DRenderBackend.cpp
         backends/win32-d2d/src/Win32MessageRouter.cpp
         backends/win32-d2d/src/PopupWindowHost.cpp
+        backends/win32-d2d/src/Win32WindowHost.cpp
+        backends/win32-d2d/src/Win32SystemHosts.cpp
         backends/win32-d2d/src/HotReloadWatcher.cpp
     )
     add_library(NovaUI::Win32D2D ALIAS NovaUIWin32D2D)

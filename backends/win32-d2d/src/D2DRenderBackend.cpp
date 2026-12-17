@@ -608,7 +608,104 @@ struct D2DCommandVisitor {
             currentOpacity = f.prevOpacity;
         }
     }
+
+    void operator()(const CmdBitmap& c) {
+        auto it = backend.m_dynamicTextures.find(c.textureId);
+        if (it == backend.m_dynamicTextures.end() || !it->second.bitmap) return;
+        const float op = std::clamp(c.opacity * currentOpacity, 0.0f, 1.0f);
+        if (c.radius > 0.5f) {
+            operator()(CmdPushClip{c.rect, c.radius});
+            dc->DrawBitmap(it->second.bitmap.Get(), ToD2DRect(c.rect), op, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            operator()(CmdPopClip{});
+        } else {
+            dc->DrawBitmap(it->second.bitmap.Get(), ToD2DRect(c.rect), op, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        }
+    }
 };
+
+TextHitInfo D2DRenderBackend::HitTestTextPoint(
+    const std::wstring& text,
+    const std::wstring& fontFamily,
+    float fontSize,
+    FontWeight weight,
+    float maxWidth,
+    float localX,
+    float localY) {
+    if (!m_dwriteFactory) {
+        return IRenderBackend::HitTestTextPoint(text, fontFamily, fontSize, weight, maxWidth, localX, localY);
+    }
+    auto fmt = GetOrCreateTextFormat(fontFamily, fontSize, weight, TextAlign::Left);
+    if (!fmt) return {};
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(m_dwriteFactory->CreateTextLayout(
+            text.c_str(), static_cast<UINT32>(text.size()), fmt.Get(), maxWidth, 10000.0f, &layout))) {
+        return {};
+    }
+    BOOL isTrailing = FALSE;
+    BOOL isInside = FALSE;
+    DWRITE_HIT_TEST_METRICS metrics{};
+    if (FAILED(layout->HitTestPoint(localX, localY, &isTrailing, &isInside, &metrics))) return {};
+    const std::size_t idx = std::min<std::size_t>(
+        text.size(), static_cast<std::size_t>(metrics.textPosition) + (isTrailing ? 1u : 0u));
+    const float caretX = isTrailing ? (metrics.left + metrics.width) : metrics.left;
+    return TextHitInfo{idx, caretX, metrics.top, isTrailing != FALSE};
+}
+
+Vec2 D2DRenderBackend::GetTextCaretPosition(
+    const std::wstring& text,
+    const std::wstring& fontFamily,
+    float fontSize,
+    FontWeight weight,
+    float maxWidth,
+    std::size_t charIndex) {
+    if (!m_dwriteFactory) {
+        return IRenderBackend::GetTextCaretPosition(text, fontFamily, fontSize, weight, maxWidth, charIndex);
+    }
+    auto fmt = GetOrCreateTextFormat(fontFamily, fontSize, weight, TextAlign::Left);
+    if (!fmt) return {};
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(m_dwriteFactory->CreateTextLayout(
+            text.c_str(), static_cast<UINT32>(text.size()), fmt.Get(), maxWidth, 10000.0f, &layout))) {
+        return {};
+    }
+    FLOAT x = 0.0f, y = 0.0f;
+    DWRITE_HIT_TEST_METRICS metrics{};
+    const UINT32 pos = static_cast<UINT32>(std::min(charIndex, text.size()));
+    if (SUCCEEDED(layout->HitTestTextPosition(pos, FALSE, &x, &y, &metrics))) {
+        return Vec2{x, y};
+    }
+    return {};
+}
+
+bool D2DRenderBackend::UploadTextureRgba(
+    std::uint64_t& textureId,
+    std::uint32_t width,
+    std::uint32_t height,
+    const std::uint8_t* rgbaPixels) {
+    if (!m_d2dContext || !rgbaPixels || width == 0 || height == 0) return false;
+
+    auto it = (textureId != 0) ? m_dynamicTextures.find(textureId) : m_dynamicTextures.end();
+    if (it != m_dynamicTextures.end() && it->second.bitmap &&
+        it->second.width == width && it->second.height == height) {
+        // Fast zero-reallocation in-place GPU frame update (60fps+ video ready!)
+        return SUCCEEDED(it->second.bitmap->CopyFromMemory(nullptr, rgbaPixels, width * 4u));
+    }
+
+    D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_NONE,
+        D2D1::PixelFormat(DXGI_FORMAT_R8G8B8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    ComPtr<ID2D1Bitmap1> bmp;
+    if (FAILED(m_d2dContext->CreateBitmap(D2D1::SizeU(width, height), rgbaPixels, width * 4u, &props, &bmp))) {
+        return false;
+    }
+    if (textureId == 0) textureId = m_nextTextureId++;
+    m_dynamicTextures[textureId] = DynamicTexture{std::move(bmp), width, height};
+    return true;
+}
+
+void D2DRenderBackend::ReleaseTextureId(std::uint64_t textureId) {
+    m_dynamicTextures.erase(textureId);
+}
 
 void D2DRenderBackend::ExecuteCommandList(
     ID2D1DeviceContext* dc, const RenderCommandList& commands, float dpiScale) {
@@ -630,9 +727,17 @@ bool D2DRenderBackend::RenderFrame(
     m_d2dContext->SetDpi(dpi, dpi);
     m_d2dContext->BeginDraw();
     m_d2dContext->SetTransform(D2D1::IdentityMatrix());
+    const bool hasDirty = m_dirtyRect.has_value() && m_dirtyRect->w > 0.0f && m_dirtyRect->h > 0.0f;
+    if (hasDirty) {
+        m_d2dContext->PushAxisAlignedClip(ToD2DRect(*m_dirtyRect), D2D1_ANTIALIAS_MODE_ALIASED);
+    }
     m_d2dContext->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
 
     ExecuteCommandList(m_d2dContext.Get(), commands, dpiScale);
+    if (hasDirty) {
+        m_d2dContext->PopAxisAlignedClip();
+        m_dirtyRect.reset();
+    }
 
     const HRESULT endHr = m_d2dContext->EndDraw();
     if (FAILED(endHr)) return false;

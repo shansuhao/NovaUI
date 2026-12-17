@@ -40,6 +40,7 @@ public:
     void SelectAll() noexcept;
     void SelectWordAt(std::size_t index) noexcept;
     void MoveCaret(int delta, bool extendSelection) noexcept;
+    void HitTestPointer(IRenderBackend* backend, float localX, float localY, bool extendSelection);
     bool Undo();
     bool Redo();
     void SetComposition(std::wstring comp) { m_imeComposition = std::move(comp); MarkDirty(DirtyFlags::Paint); }
@@ -49,6 +50,7 @@ public:
     Delegate<const std::string&>& OnSubmitted() noexcept { return m_onSubmitted; }
 
     bool ApplyXmlAttribute(std::string_view name, std::string_view evalVal, const StyleSheet& sheet) override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
 
 private:
     void SyncFromController(bool notify);

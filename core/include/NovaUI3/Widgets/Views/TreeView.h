@@ -36,6 +36,7 @@ public:
     Delegate<const std::string&>& OnNodeSelected() noexcept { return m_onNodeSelected; }
 
     bool ApplyXmlAttribute(std::string_view name, std::string_view evalVal, const StyleSheet& sheet) override;
+    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
 
 private:
     static TreeNodeData* FindNode(const std::vector<std::shared_ptr<TreeNodeData>>& nodes, std::string_view id);

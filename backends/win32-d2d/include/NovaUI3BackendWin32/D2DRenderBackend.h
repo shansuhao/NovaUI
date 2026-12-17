@@ -9,6 +9,7 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include "NovaUI3/FrameArena.h"
@@ -47,6 +48,32 @@ public:
         float fontSize,
         FontWeight weight,
         float maxWidth = 10000.0f) override;
+
+    [[nodiscard]] TextHitInfo HitTestTextPoint(
+        const std::wstring& text,
+        const std::wstring& fontFamily,
+        float fontSize,
+        FontWeight weight,
+        float maxWidth,
+        float localX,
+        float localY) override;
+
+    [[nodiscard]] Vec2 GetTextCaretPosition(
+        const std::wstring& text,
+        const std::wstring& fontFamily,
+        float fontSize,
+        FontWeight weight,
+        float maxWidth,
+        std::size_t charIndex) override;
+
+    bool UploadTextureRgba(
+        std::uint64_t& textureId,
+        std::uint32_t width,
+        std::uint32_t height,
+        const std::uint8_t* rgbaPixels) override;
+
+    void ReleaseTextureId(std::uint64_t textureId) override;
+    void SetDirtyRect(std::optional<Rect> dirtyRect) override { m_dirtyRect = dirtyRect; }
 
     bool RenderFrame(
         const RenderCommandList& commands,
@@ -141,6 +168,14 @@ private:
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Bitmap1>> m_iconBitmapCache;
     std::uint64_t m_nextLayoutId{1};
     std::unordered_map<std::uint64_t, Microsoft::WRL::ComPtr<IDWriteTextLayout>> m_textLayoutCache;
+    struct DynamicTexture {
+        Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
+        std::uint32_t width{0};
+        std::uint32_t height{0};
+    };
+    std::uint64_t m_nextTextureId{1};
+    std::unordered_map<std::uint64_t, DynamicTexture> m_dynamicTextures;
+    std::optional<Rect> m_dirtyRect;
 };
 
 } // namespace novaui3::win32

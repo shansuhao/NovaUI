@@ -1,0 +1,7 @@
+[widget]
+name = VideoSurface
+tag = VideoSurface
+class = VideoSurfaceWidget
+view = VideoSurface.nxml
+style = VideoSurface.nss
+layer = L3

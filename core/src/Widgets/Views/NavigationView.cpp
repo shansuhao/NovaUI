@@ -34,6 +34,32 @@ bool NavigationViewWidget::ApplyXmlAttribute(
     return false;
 }
 
+void NavigationViewWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
+    const Rect r = LayoutRect();
+    const Color accent = sheet.ParseColorValue("var(--accent)").value_or(Color(10, 132, 255, 255));
+    const Color hover = sheet.ParseColorValue("var(--surface-hover)").value_or(Color(255, 255, 255, 20));
+    const float itemH = 34.0f;
+    for (std::size_t i = 0; i < m_items.size(); ++i) {
+        const float y = r.y + 8.0f + static_cast<float>(i) * (itemH + 4.0f);
+        if (y + itemH > r.y + r.h) break;
+        const bool active = (m_items[i] == m_selectedKey);
+        if (active) {
+            out.Push(CmdRoundedRect{Rect{r.x + 6.0f, y, std::max(1.0f, r.w - 12.0f), itemH}, 6.0f, hover, {}, 0.0f, {}, {}, {}});
+            out.Push(CmdRoundedRect{Rect{r.x + 6.0f, y + 8.0f, 3.0f, itemH - 16.0f}, 2.0f, accent, {}, 0.0f, {}, {}, {}});
+        }
+        CmdText ct{};
+        ct.rect = Rect{r.x + 16.0f, y, std::max(1.0f, r.w - 24.0f), itemH};
+        ct.text = Utf8ToWide(m_compact && !m_items[i].empty() ? m_items[i].substr(0, 1) : m_items[i]);
+        ct.fontFamily = resolvedStyle.fontFamily;
+        ct.fontSize = resolvedStyle.fontSize;
+        ct.weight = active ? FontWeight::SemiBold : FontWeight::Regular;
+        ct.color = resolvedStyle.color;
+        ct.singleLine = true;
+        ct.ellipsis = true;
+        out.Push(std::move(ct));
+    }
+}
+
 } // namespace novaui3
 
 NOVAUI_REGISTER_WIDGET(NavigationView, ::novaui3::NavigationViewWidget, "NavigationView")

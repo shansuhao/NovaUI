@@ -63,6 +63,31 @@ bool TreeViewWidget::ApplyXmlAttribute(
     return false;
 }
 
+void TreeViewWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
+    const Rect r = LayoutRect();
+    const auto rows = FlattenedVisible();
+    const Color accent = sheet.ParseColorValue("var(--accent)").value_or(Color(10, 132, 255, 255));
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const float ry = r.y + static_cast<float>(i) * m_rowHeight;
+        if (ry + m_rowHeight > r.y + r.h + 1.0f) break;
+        const auto& row = rows[i];
+        if (row.node->id == m_selectedId) {
+            out.Push(CmdRoundedRect{Rect{r.x + 4.0f, ry + 2.0f, std::max(1.0f, r.w - 8.0f), m_rowHeight - 4.0f}, 6.0f, accent.WithAlphaMul(0.22f), {}, 0.0f, {}, {}, {}});
+        }
+        const float x = r.x + 8.0f + static_cast<float>(row.depth) * m_indentPx;
+        CmdText ct{};
+        ct.rect = Rect{x, ry, std::max(1.0f, r.x + r.w - x - 8.0f), m_rowHeight};
+        const std::string prefix = row.node->children.empty() ? "  " : (row.node->expanded ? "v " : "> ");
+        ct.text = Utf8ToWide(prefix + row.node->label);
+        ct.fontFamily = resolvedStyle.fontFamily;
+        ct.fontSize = resolvedStyle.fontSize;
+        ct.color = resolvedStyle.color;
+        ct.singleLine = true;
+        ct.ellipsis = true;
+        out.Push(std::move(ct));
+    }
+}
+
 } // namespace novaui3
 
 NOVAUI_REGISTER_WIDGET(TreeView, ::novaui3::TreeViewWidget, "TreeView")

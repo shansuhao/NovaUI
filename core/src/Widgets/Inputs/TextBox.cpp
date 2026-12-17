@@ -146,7 +146,7 @@ void TextBoxWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet&
     }
 
     CmdText ct{};
-    ct.rect = Rect{r.x + padL, lineY, std::max(1.0f, r.w - padL - padR), m_multiline ? std::max(lineH, r.h - padT * 2.0f) : lineH};
+    ct.rect = Rect{r.x + padL, lineY, std::max(1.0f, r.w - padL - padR), lineH};
     ct.text = display.empty() ? placeholder : (display + m_imeComposition);
     ct.fontFamily = s.fontFamily;
     ct.fontSize = s.fontSize;

@@ -339,6 +339,7 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
         backends/win32-d2d/src/PopupWindowHost.cpp
         backends/win32-d2d/src/Win32WindowHost.cpp
         backends/win32-d2d/src/Win32SystemHosts.cpp
+        backends/win32-d2d/src/Win32AccessibilityBridge.cpp
         backends/win32-d2d/src/HotReloadWatcher.cpp
     )
     add_library(NovaUI::Win32D2D ALIAS NovaUIWin32D2D)
@@ -543,6 +544,15 @@ if(NOVAUI_BUILD_TESTS)
         target_compile_options(NovaUIAnimationTests PRIVATE /utf-8 /W4)
     endif()
     add_test(NAME NovaUIAnimationTests COMMAND NovaUIAnimationTests)
+
+    if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
+        add_executable(NovaUIM3CommercialTests tests/NovaUIM3CommercialTests.cpp)
+        target_link_libraries(NovaUIM3CommercialTests PRIVATE NovaUI::Win32D2D NovaUI::Core NovaUI::DevTools)
+        if(MSVC)
+            target_compile_options(NovaUIM3CommercialTests PRIVATE /utf-8 /W4)
+        endif()
+        add_test(NAME NovaUIM3CommercialTests COMMAND NovaUIM3CommercialTests)
+    endif()
 endif()
 
 # ============================================================================
@@ -611,6 +621,29 @@ if(NOVAUI_BUILD_EXAMPLES AND NOVAUI_BUILD_WIN32_D2D AND WIN32)
         endif()
     endforeach()
 endif()
+
+# ============================================================================
+# SDK Installation & CMake find_package(NovaUI CONFIG) Export
+# ============================================================================
+include(CMakePackageConfigHelpers)
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NovaUIConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/NovaUIConfig.cmake"
+    INSTALL_DESTINATION lib/cmake/NovaUI
+)
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/NovaUIConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+install(DIRECTORY core/include/ DESTINATION include)
+install(DIRECTORY devtools/include/ DESTINATION include)
+install(DIRECTORY theme/ DESTINATION share/NovaUI/theme)
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/NovaUIConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/NovaUIConfigVersion.cmake"
+    DESTINATION lib/cmake/NovaUI
+)
 
 # ============================================================================
 # SDK Install Rules (Platform-Isolated Headers & Libraries)

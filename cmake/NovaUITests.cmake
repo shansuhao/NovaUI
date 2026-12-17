@@ -28,6 +28,13 @@ novaui_add_test(NovaUIWave4Tests        tests/NovaUIWave4Tests.cpp        NovaUI
 novaui_add_test(NovaUIWave5Tests        tests/NovaUIWave5Tests.cpp        NovaUI::Core)
 novaui_add_test(NovaUIAnimationTests    tests/NovaUIAnimationTests.cpp    NovaUI::Core)
 novaui_add_test(NovaUIArchitectureTests tests/NovaUIArchitectureTests.cpp NovaUI::Core)
+novaui_add_test(NovaUIIoCAopTests       tests/NovaUIIoCAopTests.cpp       NovaUI::Core NovaUI::Plugin::Diagnostics)
+novaui_add_test(NovaUIRoutedEventTests  tests/NovaUIRoutedEventTests.cpp  NovaUI::Core NovaUI::Headless)
+
+if(WIN32)
+    novaui_add_test(NovaUIPlatformDllTests tests/NovaUIPlatformDllTests.cpp NovaUI::PlatformSDK)
+    add_dependencies(NovaUIPlatformDllTests NovaPlatformWin32)
+endif()
 
 add_executable(NovaUIPhase1Tests tests/NovaUIPhase1Tests.cpp)
 target_link_libraries(NovaUIPhase1Tests PRIVATE NovaUI::Core)

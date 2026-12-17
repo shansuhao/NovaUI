@@ -1,6 +1,27 @@
-# NovaUI 框架架构宪法与开发标准 (`FRAMEWORK_ARCHITECTURE_STANDARD.md`)
+# NovaUI v3.2 框架架构宪法与开发标准 (`FRAMEWORK_ARCHITECTURE_STANDARD.md`)
 
-> **定位**：框架本身即规范、即标准。本文档是 NovaUI 及其所有上层业务应用、插件与工具的最高工程宪法，所有研发人员与 AI 助手必须无条件遵守。
+> **定位**：框架本身即规范、即标准。仿照 **Win32 DLL → .NET SDK → WPF** 二进制分层隔离思想，融合 **Spring Boot（IoC / DI / AOP / 自动装配）** 与 **WPF / Qt / Unreal Slate（三阶段路由事件 + 信号槽 + 事件过滤器 + `EventReply`）** 的工业级 C++20 架构宪法。
+
+---
+
+## 零、五层解耦架构总图（v3.2.0 已全量落地）
+
+```mermaid
+flowchart TB
+    L4["Layer 4: 业务应用层 (Apps / Scenarios)<br/>仅依赖 NovaUI::Core + NovaUI::PlatformSDK + 项目插件<br/>零 Windows.h / 零三方库头文件 / 禁止改框架源码"]
+    L3["Layer 3: 可插拔插件与渲染策略层 (plugins/* + RenderModelStrategies)<br/>INovaPlugin + INovaAutoConfiguration + 16 种商用渲染模型可执行策略"]
+    L2["Layer 2: 融合事件引擎层 (WPF + Qt + Slate)<br/>EventRouter(Preview->Direct->Bubble) / Signal+ScopedConnection / IEventFilter / ICommand / On_*"]
+    L1["Layer 1: Spring Boot 架构内核 (core/Architecture)<br/>ApplicationContext + ServiceContainer(Singleton/Scoped/Transient) + AspectPipeline(Before/Around/After/OnError)"]
+    L0["Layer 0: 二进制平台 DLL SDK 层 (NovaPlatformWin32.dll + platform-sdk)<br/>纯 C/ABI (PlatformABI.h) 导出 Win32 / D2D / DPI / Clipboard，彻底阻断 OS 头文件泄漏"]
+    L4 --> L3 --> L2 --> L1 --> L0
+```
+
+| 架构层级 | 核心文件 / CMake Target | 设计思想来源 |
+| :--- | :--- | :--- |
+| **Layer 0 二进制 DLL SDK** | `platform-sdk/include/NovaPlatformSDK/PlatformABI.h`、`PlatformLoader.h`、`NovaPlatformWin32.dll` (`NovaUI::PlatformSDK`) | **WPF / Win32 DLL SDK 分层**：底层 OS API 编译为独立 `.dll`，仅暴露纯 C/ABI 函数表 `NovaPlatformVTable` |
+| **Layer 1 IoC / DI / AOP 内核** | `core/include/NovaUI3/Architecture/ServiceContainer.h`、`AspectPipeline.h`、`ApplicationContext.h` | **Spring Boot 核心架构**：`Singleton/Scoped/Transient` 依赖注入、`IServiceLifecycle`、`INovaAutoConfiguration` 自动装配与 `IAspectInterceptor` 切面织入 |
+| **Layer 2 多模事件引擎** | `core/include/NovaUI3/Events/RoutedEvent.h`、`SignalSlot.h`、`EventLifecycle.h` | **WPF + Qt + Slate 融合**：`Preview*` Tunneling → Direct → Bubbling、`ICommand`、`Signal<Args...>` + RAII `ScopedConnection`、`IEventFilter`、`EventReply` + `On_${EventName}` |
+| **Layer 3 隔离插件与渲染策略** | `plugins/diagnostics-plugin/` (`NovaUI::Plugin::Diagnostics`)、`RenderModelStrategies.h` | **依赖防火墙 + 策略模式**：三方/内部依赖严格 `PRIVATE` 封装并自动装配进 IoC/AOP；16 种商用渲染模型具备可执行管线策略 |
 
 ---
 

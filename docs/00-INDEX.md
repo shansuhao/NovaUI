@@ -2,7 +2,7 @@
 
 > **项目标识 (`slug`)**：`novaui`  
 > **代码仓库**：`E:\MyProject\NovaUI` / https://github.com/shansuhao/NovaUI （`Public` · MIT License）  
-> **当前版本**：**`v3.1.0`（56 组件库 · 统一动画引擎 · 10 场景实机验证 · 7 模块瘦身 CMake · 插件隔离 SPI · 16 种商用渲染模型）**  
+> **当前版本**：**`v3.2.0`（Win32 DLL SDK 二进制隔离 · Spring Boot IoC/DI/AOP · WPF+Qt+Slate 融合事件引擎 · 16 种渲染模型策略 · 9 模块瘦身 CMake · 29/29 CTest PASS）**  
 > **Gate 1 / Gate 2 三方独立复审状态**：**全部 `PASS`**（`arch-critic` **8.7/10** · `pm-critic` **9.0/10** · `ux-autopilot-auditor` **9.4/10** · 0 阻塞项）
 
 ---

@@ -344,6 +344,20 @@ if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
     add_library(NovaUI::Win32D2D ALIAS NovaUIWin32D2D)
     add_library(NovaUI3BackendWin32 ALIAS NovaUIWin32D2D)
 
+    # Platform-Isolated Runtime target for external apps:
+    # Links Win32D2D PRIVATELY so external apps NEVER see <Windows.h>, HWND, or D2D headers!
+    add_library(NovaUIRuntime STATIC
+        backends/win32-d2d/src/Win32PlatformWindowFactory.cpp
+    )
+    add_library(NovaUI::Runtime ALIAS NovaUIRuntime)
+    target_link_libraries(NovaUIRuntime
+        PUBLIC NovaUI::Core
+        PRIVATE NovaUI::Win32D2D
+    )
+    if(MSVC)
+        target_compile_options(NovaUIRuntime PRIVATE /utf-8 /W4)
+    endif()
+
     target_include_directories(NovaUIWin32D2D PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/backends/win32-d2d/include>
         $<INSTALL_INTERFACE:include>

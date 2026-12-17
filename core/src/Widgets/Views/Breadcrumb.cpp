@@ -55,26 +55,6 @@ bool BreadcrumbWidget::ApplyXmlAttribute(
     return false;
 }
 
-void BreadcrumbWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& /*sheet*/) const {
-    const Rect r = LayoutRect();
-    const auto segs = DisplaySegments();
-    if (segs.empty()) return;
-    std::string joined;
-    for (std::size_t i = 0; i < segs.size(); ++i) {
-        if (i > 0) joined += " " + m_separator + " ";
-        joined += segs[i];
-    }
-    CmdText ct{};
-    ct.rect = Rect{r.x + 8.0f, r.y, std::max(1.0f, r.w - 16.0f), r.h};
-    ct.text = Utf8ToWide(joined);
-    ct.fontFamily = resolvedStyle.fontFamily;
-    ct.fontSize = resolvedStyle.fontSize;
-    ct.color = resolvedStyle.color;
-    ct.singleLine = true;
-    ct.ellipsis = true;
-    out.Push(std::move(ct));
-}
-
 void BreadcrumbWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
     const Rect r = LayoutRect();
     const auto segs = DisplaySegments();

@@ -94,12 +94,6 @@ void ColorPickerWidget::PaintCustomContent(RenderCommandList& out, const StyleSh
     out.Push(std::move(ct));
 }
 
-void ColorPickerWidget::PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const {
-    const Rect r = LayoutRect();
-    const Color border = sheet.ParseColorValue("var(--border-subtle)").value_or(Color(255, 255, 255, 40));
-    out.Push(CmdRoundedRect{Rect{r.x + 2.0f, r.y + 2.0f, std::max(1.0f, r.w - 4.0f), std::max(1.0f, r.h - 4.0f)}, 6.0f, ToColor(), {}, 1.0f, border, {}, {}});
-}
-
 } // namespace novaui3
 
 NOVAUI_REGISTER_WIDGET(ColorPicker, ::novaui3::ColorPickerWidget, "ColorPicker")

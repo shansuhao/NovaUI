@@ -427,7 +427,7 @@ else()
 endif()
 
 # ============================================================================
-# Target 5: NovaUI::DevTools (Zero-Overhead Dormant F12 Inspector Scaffold)
+# Target 5: NovaUI::DevTools (Zero-Overhead Dormant F12 Inspector)
 # ============================================================================
 add_library(NovaUIDevTools INTERFACE)
 add_library(NovaUI::DevTools ALIAS NovaUIDevTools)
@@ -610,4 +610,23 @@ if(NOVAUI_BUILD_EXAMPLES AND NOVAUI_BUILD_WIN32_D2D AND WIN32)
             )
         endif()
     endforeach()
+endif()
+
+# ============================================================================
+# SDK Install Rules (Platform-Isolated Headers & Libraries)
+# ============================================================================
+include(GNUInstallDirs)
+install(DIRECTORY core/include/NovaUI3 DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY devtools/include/NovaUI3DevTools DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY theme/ DESTINATION ${CMAKE_INSTALL_DATADIR}/NovaUI/theme)
+install(TARGETS NovaUICore NovaUIIO NovaUIHeadless NovaUID3D12 NovaUIDevTools NovaUIC
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+if(NOVAUI_BUILD_WIN32_D2D AND WIN32)
+    install(TARGETS NovaUIRuntime NovaUIWin32D2D
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
 endif()

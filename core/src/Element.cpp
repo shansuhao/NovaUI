@@ -573,7 +573,7 @@ void UIElement::Paint(RenderCommandList& out, const StyleSheet& sheet) const {
         knob.borderWidth = 1.0f;
         knob.borderColor = Color(0, 0, 0, 45);
         out.Push(knob);
-    } else if (type == ElementType::Text || type == ElementType::TextInput) {
+    } else if (type == ElementType::Text || (type == ElementType::TextInput && tag != "TextBox")) {
         const bool isPlaceholder = (type == ElementType::TextInput && text.empty());
         const std::wstring& display = isPlaceholder ? placeholder : text;
         Rect textRect = m_layoutRect;

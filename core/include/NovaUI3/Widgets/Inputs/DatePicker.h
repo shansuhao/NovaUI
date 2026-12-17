@@ -32,7 +32,6 @@ public:
 
     bool ApplyXmlAttribute(std::string_view name, std::string_view evalVal, const StyleSheet& sheet) override;
     void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
-    void PaintCustomContent(RenderCommandList& out, const StyleSheet& sheet) const override;
 
 private:
     CalendarDate m_date{2026, 1, 1};
